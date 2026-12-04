@@ -20,6 +20,11 @@
   # Omit scripts directory from scanning
   SECRETS_SCAN_OMIT_PATHS = "scripts/**,dist/**"
 
+# Once a day, settle donation rows left 'pending' by people who reached the
+# card form and never paid. See netlify/lib/syncPendingPaymentsCore.js.
+[functions."sync-pending-payments-daily"]
+  schedule = "@daily"
+
 # SPA fallback — serves index.html for routes without prerendered files
 [[redirects]]
   from = "/*"

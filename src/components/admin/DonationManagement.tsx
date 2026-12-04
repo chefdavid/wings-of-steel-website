@@ -5,7 +5,7 @@ import { supabase } from '../../lib/supabaseClient';
 
 const DonationManagement = () => {
   const [filterType, setFilterType] = useState<'all' | 'one-time' | 'recurring'>('all');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'pending' | 'succeeded' | 'failed'>('all');
+  const [filterStatus, setFilterStatus] = useState<'active' | 'all' | 'pending' | 'succeeded' | 'failed' | 'canceled'>('active');
   const [filterDateRange, setFilterDateRange] = useState<'all' | 'month' | 'year'>('all');
   const [filterEvent, setFilterEvent] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
@@ -14,7 +14,8 @@ const DonationManagement = () => {
 
   const { donations, statistics, loading, refetch } = useDonations({
     type: filterType === 'all' ? undefined : filterType,
-    status: filterStatus === 'all' ? undefined : filterStatus,
+    status: filterStatus === 'all' || filterStatus === 'active' ? undefined : filterStatus,
+    hideAbandoned: filterStatus === 'active',
     dateRange: filterDateRange === 'all' ? undefined : filterDateRange,
     search: searchTerm || undefined,
     eventTag: filterEvent === 'all' ? undefined : (filterEvent.startsWith('topgolf') ? filterEvent : filterEvent),
@@ -27,13 +28,19 @@ const DonationManagement = () => {
       const response = await fetch('/.netlify/functions/sync-pending-payments');
       const result = await response.json();
 
-      if (result.updated > 0) {
-        alert(`Synced ${result.updated} payment(s) to succeeded status.`);
-        refetch();
-      } else if (result.total === 0) {
+      if (!response.ok) {
+        throw new Error(result.details || result.error || 'Sync failed');
+      }
+
+      if (result.total === 0) {
         alert('No pending payments to sync.');
       } else {
-        alert(`Checked ${result.total} pending payments. ${result.stillPending} still pending, ${result.failed} failed.`);
+        alert(
+          `Checked ${result.total} pending payment(s): ` +
+          `${result.updated} paid, ${result.abandoned} abandoned, ` +
+          `${result.failed} failed, ${result.stillPending} still pending.`
+        );
+        refetch();
       }
     } catch (error) {
       console.error('Error syncing payments:', error);
@@ -71,7 +78,7 @@ const DonationManagement = () => {
       d.event_tag || '',
       d.player_name || '',
       d.is_anonymous ? 'Yes' : 'No',
-      d.payment_status,
+      statusLabel(d.payment_status),
       d.stripe_payment_intent_id,
       d.stripe_subscription_id || ''
     ]);
@@ -88,6 +95,9 @@ const DonationManagement = () => {
     a.download = `donations-${new Date().toISOString().split('T')[0]}.csv`;
     a.click();
   };
+
+  // 'canceled' is what the sync sets on a checkout nobody finished.
+  const statusLabel = (status: string) => (status === 'canceled' ? 'abandoned' : status);
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -261,6 +271,7 @@ const DonationManagement = () => {
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-steel-blue focus:border-transparent"
             >
               <option value="all">All Events</option>
+              <option value="general-donation">General Donations</option>
               <option value="hockey-for-a-cause">Hockey for a Cause</option>
               <option value="golf-outing">Golf Outing</option>
             </select>
@@ -280,10 +291,12 @@ const DonationManagement = () => {
               onChange={(e) => setFilterStatus(e.target.value as any)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-steel-blue focus:border-transparent"
             >
+              <option value="active">Hide Abandoned</option>
               <option value="all">All Statuses</option>
-              <option value="pending">Pending</option>
               <option value="succeeded">Succeeded</option>
+              <option value="pending">Pending</option>
               <option value="failed">Failed</option>
+              <option value="canceled">Abandoned</option>
             </select>
 
             <select
@@ -345,6 +358,7 @@ const DonationManagement = () => {
                             : donation.event_tag === 'topgolf-youth' ? 'Topgolf — Youth'
                             : donation.event_tag === 'topgolf-adult' ? 'Topgolf — Adult'
                             : donation.event_tag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
+                            : donation.event_tag === 'general-donation' ? 'General Donation'
                             : donation.event_tag === 'golf-outing'
                               ? (donation.message?.startsWith('Golf Outing Sponsorship:')
                                 ? donation.message.replace('Golf Outing Sponsorship: ', '')
@@ -370,9 +384,11 @@ const DonationManagement = () => {
                           ? 'bg-green-100 text-green-800'
                           : donation.payment_status === 'pending'
                           ? 'bg-yellow-100 text-yellow-800'
+                          : donation.payment_status === 'canceled'
+                          ? 'bg-gray-100 text-gray-600'
                           : 'bg-red-100 text-red-800'
                       }`}>
-                        {donation.payment_status}
+                        {statusLabel(donation.payment_status)}
                       </span>
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap text-sm">
@@ -465,7 +481,7 @@ const DonationManagement = () => {
                 )}
                 <div>
                   <label className="text-sm font-medium text-gray-500">Status</label>
-                  <p className="text-gray-900 capitalize">{selectedDonation.payment_status}</p>
+                  <p className="text-gray-900 capitalize">{statusLabel(selectedDonation.payment_status)}</p>
                 </div>
               </div>
 
