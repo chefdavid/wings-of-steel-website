@@ -36,7 +36,10 @@ export interface DonationStatistics {
 
 export function useDonations(filters?: {
   type?: 'one-time' | 'recurring' | 'all';
-  status?: 'pending' | 'succeeded' | 'failed' | 'all';
+  status?: 'pending' | 'succeeded' | 'failed' | 'canceled' | 'all';
+  // Hide abandoned checkouts (payment_status 'canceled'). Ignored when a
+  // specific status is asked for.
+  hideAbandoned?: boolean;
   dateRange?: 'month' | 'year' | 'all';
   search?: string;
   eventTag?: string;
@@ -71,7 +74,7 @@ export function useDonations(filters?: {
     return () => {
       channel.unsubscribe();
     };
-  }, [filters?.type, filters?.status, filters?.dateRange, filters?.search, filters?.eventTag, filters?.excludeEventTagPrefix]);
+  }, [filters?.type, filters?.status, filters?.hideAbandoned, filters?.dateRange, filters?.search, filters?.eventTag, filters?.excludeEventTagPrefix]);
 
   const fetchDonations = async () => {
     try {
@@ -88,6 +91,8 @@ export function useDonations(filters?: {
 
       if (filters?.status && filters.status !== 'all') {
         query = query.eq('payment_status', filters.status);
+      } else if (filters?.hideAbandoned) {
+        query = query.neq('payment_status', 'canceled');
       }
 
       if (filters?.dateRange && filters.dateRange !== 'all') {
@@ -109,7 +114,10 @@ export function useDonations(filters?: {
         query = query.or(`donor_name.ilike.%${filters.search}%,donor_email.ilike.%${filters.search}%,company_name.ilike.%${filters.search}%`);
       }
 
-      if (filters?.eventTag) {
+      if (filters?.eventTag === 'general-donation') {
+        // Plain donations, not tied to an event. Older rows may carry no tag.
+        query = query.or('event_tag.is.null,event_tag.eq.general-donation');
+      } else if (filters?.eventTag) {
         query = query.ilike('event_tag', `${filters.eventTag}%`);
       }
 
