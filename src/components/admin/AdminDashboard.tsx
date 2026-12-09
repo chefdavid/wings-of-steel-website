@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { FaUsers, FaHockeyPuck, FaCalendarAlt, FaCog, FaSignOutAlt, FaBars, FaTimes, FaClock, FaImage, FaGolfBall, FaPizzaSlice, FaTrophy, FaEye, FaHeart, FaChartLine, FaChevronDown, FaChevronRight, FaClipboardList, FaNewspaper } from 'react-icons/fa';
+import { FaUsers, FaHockeyPuck, FaCalendarAlt, FaCog, FaSignOutAlt, FaBars, FaTimes, FaClock, FaImage, FaGolfBall, FaPizzaSlice, FaTrophy, FaEye, FaHeart, FaChartLine, FaCar, FaChevronDown, FaChevronRight, FaClipboardList, FaNewspaper } from 'react-icons/fa';
 import { Users } from 'lucide-react';
 import PlayerManagement from './PlayerManagement';
 import CoachManagement from './CoachManagement';
@@ -17,10 +17,11 @@ import DonationManagement from './DonationManagement';
 import DonationGoalManagement from './DonationGoalManagement';
 import TopgolfAdmin from './TopgolfAdmin';
 import AlumniGameAdmin from './AlumniGameAdmin';
+import CarDecalAdmin from './CarDecalAdmin';
 import RegistrationManagement from './RegistrationManagement';
 import PressStoriesManagement from './PressStoriesManagement';
 
-type AdminSection = 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'settings' | 'batch-images' | 'golf-outing' | 'pizza-pins' | 'topgolf' | 'alumni-game' | 'event-visibility' | 'donations' | 'donation-goals' | 'registrations';
+type AdminSection = 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'settings' | 'batch-images' | 'golf-outing' | 'pizza-pins' | 'topgolf' | 'alumni-game' | 'car-decals' | 'event-visibility' | 'donations' | 'donation-goals' | 'registrations';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -32,6 +33,7 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   const [eventsExpanded, setEventsExpanded] = useState(true);
 
   const eventItems = [
+    { id: 'car-decals' as AdminSection, label: 'Car Decals', icon: FaCar },
     { id: 'alumni-game' as AdminSection, label: 'Alumni Game Sign-Ups', icon: FaHockeyPuck },
     { id: 'pizza-pins' as AdminSection, label: 'Pizza Pins Sales', icon: FaPizzaSlice },
     { id: 'golf-outing' as AdminSection, label: 'Golf Outing', icon: FaGolfBall },
@@ -65,6 +67,8 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         return <GolfOutingAdmin />;
       case 'topgolf':
         return <TopgolfAdmin />;
+      case 'car-decals':
+        return <CarDecalAdmin />;
       case 'alumni-game':
         return <AlumniGameAdmin />;
       case 'event-visibility':

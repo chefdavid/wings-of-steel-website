@@ -177,6 +177,24 @@ const ROUTES = [
     `,
   },
   {
+    path: '/car-decals',
+    title: 'Car Decals Fundraiser | Wings of Steel Sled Hockey',
+    description: 'Wings of Steel car decals, $12 each. A sled hockey player, the jersey number you choose and "Sled Hockey", about 4 x 5 inches. Every decal supports our athletes.',
+    h1: 'Wings of Steel Car Decals Fundraiser',
+    // Shown when the link is shared on Facebook or in a text. Facts are in
+    // src/data/carDecals.ts.
+    ogImage: 'https://wingsofsteel.org/images/car-decals-share.jpg',
+    content: `
+      <p>We are selling Wings of Steel car decals for <strong>$12 each</strong> to help support
+      our athletes and assist with team expenses such as equipment, travel and tournament fees.</p>
+      <p>Each decal is approximately 4 x 5 inches and shows a sled hockey player, the jersey
+      number you choose and the words "Sled Hockey".</p>
+      <p>Order and pay by card on this page.</p>
+      <p><a href="/events">All events</a> | <a href="/donate">Make a donation</a> |
+      <a href="/">Back to home</a></p>
+    `,
+  },
+  {
     path: '/events',
     title: 'Events | Wings of Steel Sled Hockey',
     description: 'Upcoming Wings of Steel events and fundraisers, including the Topgolf fundraiser on October 25, 2026 in Mount Laurel, NJ. Golf outings, community events, and more.',
@@ -378,6 +396,14 @@ function generateRouteHTML(baseHTML, route) {
   );
 
   // Update Twitter tags
+  // Optional per-route share image; routes without one keep the site default.
+  if (route.ogImage) {
+    html = html.replace(
+      /<meta property="(og|twitter):image" content="[^"]*">/g,
+      `<meta property="$1:image" content="${route.ogImage}">`
+    );
+  }
+
   html = html.replace(
     /<meta property="twitter:url" content="[^"]*">/,
     `<meta property="twitter:url" content="${canonical}">`

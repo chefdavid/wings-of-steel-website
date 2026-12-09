@@ -128,7 +128,11 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
           .eq('stripe_payment_intent_id', paymentIntent.id)
           .single();
 
-        if (!fetchError && donation) {
+        if (!fetchError && donation && donation.event_tag === CAR_DECAL_TAG) {
+          // A decal order is a purchase, not a gift: it gets its own order
+          // confirmation and order alert instead of the donation emails.
+          await sendCarDecalEmails(donation);
+        } else if (!fetchError && donation) {
           // Send thank you email to donor
           await sendThankYouEmail(donation);
           // Send notification to admins
@@ -407,6 +411,143 @@ const ADMIN_EMAILS = [
   'kristigonzales1977@yahoo.com'
 ];
 
+// --- Car decals -----------------------------------------------------------
+// Keep the tag in step with car-decal-checkout.js.
+const CAR_DECAL_TAG = 'car-decals-2026-27';
+const escapeHtml = (value) =>
+  String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const listFromEnv = (value) =>
+  (value || '').split(',').map((item) => item.trim()).filter(Boolean);
+
+async function sendResendEmail({ to, subject, html }) {
+  const resendApiKey = process.env.RESEND_API_KEY;
+  if (!resendApiKey) {
+    console.error('RESEND_API_KEY not configured');
+    return;
+  }
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      from: process.env.RESEND_FROM_EMAIL || 'noreply@wingsofsteel.org',
+      to,
+      subject,
+      html,
+    }),
+  });
+  if (!response.ok) throw new Error(`Resend API error: ${response.status} - ${await response.text()}`);
+}
+
+// One decal order, three messages: a confirmation to the buyer, an order
+// alert to the team, and a text.
+//
+// The alert goes to ADMIN_EMAILS plus anyone in Netlify env DECAL_NOTIFY_EMAILS
+// (comma separated). Texts go to DECAL_NOTIFY_SMS through Telnyx and need
+// TELNYX_API_KEY and TELNYX_PHONE_NUMBER on this site; until those are set the
+// text is skipped and logged. Extra addresses and numbers live in env, not
+// here, because this repository is public.
+async function sendCarDecalEmails(donation) {
+  const items = Array.isArray(donation.order_items) ? donation.order_items : [];
+  const count = donation.ticket_count ?? items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  const total = `$${Number(donation.amount).toFixed(2)}`;
+  const summary = items.map((item) => `${item.quantity} x #${item.number}`).join(', ');
+  const itemRows = items
+    .map(
+      (item) => `
+        <tr>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #eee;">Car decal, number <strong>#${escapeHtml(item.number)}</strong></td>
+          <td style="padding: 8px 10px; border-bottom: 1px solid #eee; text-align: right;">${escapeHtml(item.quantity)}</td>
+        </tr>`
+    )
+    .join('');
+  const itemsTable = `
+    <table style="width: 100%; border-collapse: collapse; margin: 16px 0;">
+      <tr>
+        <th style="padding: 8px 10px; text-align: left; border-bottom: 2px solid #1e3a5f;">Decal</th>
+        <th style="padding: 8px 10px; text-align: right; border-bottom: 2px solid #1e3a5f;">Quantity</th>
+      </tr>
+      ${itemRows}
+      <tr>
+        <td style="padding: 8px 10px; font-weight: bold;">Total paid (${count} decal${count === 1 ? '' : 's'})</td>
+        <td style="padding: 8px 10px; text-align: right; font-weight: bold;">${total}</td>
+      </tr>
+    </table>`;
+  const shell = (heading, body) => `
+    <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto;">
+      <h1 style="background: #1e3a5f; color: #fff; font-size: 24px; padding: 22px; margin: 0; text-align: center; border-radius: 10px 10px 0 0;">${heading}</h1>
+      <div style="border: 1px solid #e0e0e0; border-top: none; padding: 24px; border-radius: 0 0 10px 10px;">${body}</div>
+    </div>`;
+
+  // 1. The buyer.
+  try {
+    await sendResendEmail({
+      to: donation.donor_email,
+      subject: `Your Wings of Steel car decal order - ${total}`,
+      html: shell(
+        'Thank you for your order',
+        `<p style="font-size: 18px; margin-top: 0;">Dear ${escapeHtml(donation.donor_name)},</p>
+         <p>We have your car decal order. Each decal is about 4 x 5 inches.</p>
+         ${itemsTable}
+         <p>Someone from the team will be in touch about getting your decals to you.
+         Questions? Write to info@wingsofsteel.org.</p>
+         <p>Every decal helps pay for equipment, travel and tournament fees for our athletes.</p>
+         <p style="margin-bottom: 0;">With gratitude,<br><strong>The Wings of Steel Team</strong></p>
+         <p style="color: #666; font-size: 12px;">Payment ID: ${escapeHtml(donation.stripe_payment_intent_id)}</p>`
+      ),
+    });
+  } catch (error) {
+    console.error('Car decal confirmation email failed:', error);
+  }
+
+  // 2. The team.
+  const teamEmails = [...new Set([...ADMIN_EMAILS, ...listFromEnv(process.env.DECAL_NOTIFY_EMAILS)].map((e) => e.toLowerCase()))];
+  try {
+    await sendResendEmail({
+      to: teamEmails,
+      subject: `Car decal order: ${summary} - ${donation.donor_name} (${total})`,
+      html: shell(
+        'New car decal order',
+        `${itemsTable}
+         <table style="width: 100%; border-collapse: collapse;">
+           <tr><td style="padding: 6px 10px; font-weight: bold;">Buyer</td><td style="padding: 6px 10px;">${escapeHtml(donation.donor_name)}</td></tr>
+           <tr><td style="padding: 6px 10px; font-weight: bold;">Email</td><td style="padding: 6px 10px;">${escapeHtml(donation.donor_email)}</td></tr>
+           ${donation.donor_phone ? `<tr><td style="padding: 6px 10px; font-weight: bold;">Phone</td><td style="padding: 6px 10px;">${escapeHtml(donation.donor_phone)}</td></tr>` : ''}
+           ${donation.player_name ? `<tr><td style="padding: 6px 10px; font-weight: bold;">Player or family</td><td style="padding: 6px 10px;">${escapeHtml(donation.player_name)}</td></tr>` : ''}
+           <tr><td style="padding: 6px 10px; font-weight: bold;">Paid</td><td style="padding: 6px 10px;">${total} by card on the website</td></tr>
+         </table>
+         <p style="color: #666; font-size: 12px;">Every order is in the website admin under Events, Car Decals.</p>`
+      ),
+    });
+  } catch (error) {
+    console.error('Car decal order alert email failed:', error);
+  }
+
+  // 3. The text.
+  const numbers = listFromEnv(process.env.DECAL_NOTIFY_SMS);
+  const telnyxKey = process.env.TELNYX_API_KEY;
+  const telnyxFrom = process.env.TELNYX_PHONE_NUMBER;
+  if (!numbers.length || !telnyxKey || !telnyxFrom) {
+    console.log('Car decal order text skipped: DECAL_NOTIFY_SMS, TELNYX_API_KEY or TELNYX_PHONE_NUMBER is not set');
+    return;
+  }
+  // Plain ASCII keeps it to one message segment.
+  const text = `Wings of Steel decal order: ${summary} for ${donation.donor_name}. ${total} paid.`
+    .replace(/[^\x20-\x7E]/g, '')
+    .slice(0, 300);
+  for (const to of numbers) {
+    try {
+      const response = await fetch('https://api.telnyx.com/v2/messages', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${telnyxKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: telnyxFrom, to, text }),
+      });
+      if (!response.ok) throw new Error(`Telnyx API error: ${response.status} - ${await response.text()}`);
+    } catch (error) {
+      console.error('Car decal order text failed:', error);
+    }
+  }
+}
+
 // Send admin notification email via Resend
 async function sendAdminNotification(donation) {
   const resendApiKey = process.env.RESEND_API_KEY;
@@ -430,6 +571,7 @@ async function sendAdminNotification(donation) {
     : eventTag === 'topgolf-adult' ? 'TopGolf Fundraiser — Mar 2026 Adult'
     : eventTag === 'golf-outing' ? 'Tom Brake Memorial Golf Outing'
     : eventTag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
+    : eventTag === CAR_DECAL_TAG ? 'Car Decals'
     : eventTag ? eventTag.replace(/-/g, ' ')
     : 'General Donation';
 

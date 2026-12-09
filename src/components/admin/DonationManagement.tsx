@@ -359,6 +359,7 @@ const DonationManagement = () => {
                             : donation.event_tag === 'topgolf-adult' ? 'Topgolf — Adult'
                             : donation.event_tag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
                             : donation.event_tag === 'general-donation' ? 'General Donation'
+                            : donation.event_tag === 'car-decals-2026-27' ? 'Car Decals'
                             : donation.event_tag === 'golf-outing'
                               ? (donation.message?.startsWith('Golf Outing Sponsorship:')
                                 ? donation.message.replace('Golf Outing Sponsorship: ', '')
@@ -469,6 +470,7 @@ const DonationManagement = () => {
                         : selectedDonation.event_tag === 'topgolf-adult' ? 'Topgolf Fundraiser — Adult Team'
                         : selectedDonation.event_tag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
                         : selectedDonation.event_tag === 'golf-outing' ? 'Golf Outing'
+                        : selectedDonation.event_tag === 'car-decals-2026-27' ? 'Car Decals'
                         : selectedDonation.event_tag.replace(/-/g, ' ')}
                     </p>
                   </div>
