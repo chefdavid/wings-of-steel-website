@@ -6,6 +6,7 @@ import NoPracticeBanner from './NoPracticeBanner';
 import NationalsBanner from './NationalsBanner';
 import TopgolfBanner from './TopgolfBanner';
 import AlumniGameBanner from './AlumniGameBanner';
+import CarDecalsBanner from './CarDecalsBanner';
 import LoadingSpinner from './LoadingSpinner';
 import type { TeamType } from '../types/team';
 
@@ -81,6 +82,7 @@ const TeamSite: React.FC = () => {
       <NationalsBanner />
       <TopgolfBanner />
       <AlumniGameBanner />
+      <CarDecalsBanner />
       <Hero />
       <Suspense fallback={<div className="h-32" />}>
         <TodayGameCard />

@@ -20,6 +20,7 @@ const GolfOuting = lazy(() => import('./pages/GolfOuting'))
 const HockeyForACause = lazy(() => import('./pages/HockeyForACause'))
 const TopGolf = lazy(() => import('./pages/TopGolf'))
 const AlumniGame = lazy(() => import('./pages/AlumniGame'))
+const CarDecals = lazy(() => import('./pages/CarDecals'))
 const JoinTeam = lazy(() => import('./pages/JoinTeam'))
 const PracticeSchedule = lazy(() => import('./pages/PracticeSchedule'))
 const Events = lazy(() => import('./pages/Events'))
@@ -95,6 +96,12 @@ function App() {
                     <AlumniGame />
                   </ProtectedEventRoute>
                 } />
+                <Route path="/car-decals" element={
+                  <ProtectedEventRoute eventKey="car-decals">
+                    <CarDecals />
+                  </ProtectedEventRoute>
+                } />
+                <Route path="/decals" element={<Navigate to="/car-decals" replace />} />
                 <Route path="/join-team" element={<JoinTeam />} />
                 <Route path="/practice-schedule" element={<PracticeSchedule />} />
                 <Route path="/events" element={<Events />} />

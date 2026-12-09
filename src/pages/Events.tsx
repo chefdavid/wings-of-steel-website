@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Calendar, MapPin, ArrowRight } from 'lucide-react'
-import { FaGolfBall, FaHockeyPuck } from 'react-icons/fa'
+import { FaCar, FaGolfBall, FaHockeyPuck } from 'react-icons/fa'
 import { Link } from 'react-router-dom'
 import { useEventVisibility } from '../hooks/useEventVisibility'
 
@@ -18,6 +18,19 @@ interface EventCard {
 }
 
 const allEvents: EventCard[] = [
+  {
+    key: 'car-decals',
+    name: 'Car Decals Fundraiser',
+    tagline: 'Show your support on the road',
+    date: 'On sale now',
+    location: 'Order online, $12 each',
+    description:
+      'Wings of Steel car decals with a sled hockey player and the jersey number you choose, about 4 x 5 inches. Sales help our athletes with equipment, travel and tournament fees.',
+    href: '/car-decals',
+    icon: <FaCar className="text-3xl" />,
+    color: 'from-blue-500 to-blue-700',
+    image: '/images/car-decals-flyer.webp',
+  },
   {
     key: 'alumni-game',
     name: '25th Anniversary Alumni Game',
