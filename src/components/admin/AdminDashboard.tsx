@@ -17,10 +17,11 @@ import DonationManagement from './DonationManagement';
 import DonationGoalManagement from './DonationGoalManagement';
 import TopgolfAdmin from './TopgolfAdmin';
 import AlumniGameAdmin from './AlumniGameAdmin';
+import HaveMyBackAdmin from './HaveMyBackAdmin';
 import RegistrationManagement from './RegistrationManagement';
 import PressStoriesManagement from './PressStoriesManagement';
 
-type AdminSection = 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'settings' | 'batch-images' | 'golf-outing' | 'pizza-pins' | 'topgolf' | 'alumni-game' | 'event-visibility' | 'donations' | 'donation-goals' | 'registrations';
+type AdminSection = 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'settings' | 'batch-images' | 'golf-outing' | 'pizza-pins' | 'topgolf' | 'alumni-game' | 'have-my-back' | 'event-visibility' | 'donations' | 'donation-goals' | 'registrations';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -32,6 +33,7 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
   const [eventsExpanded, setEventsExpanded] = useState(true);
 
   const eventItems = [
+    { id: 'have-my-back' as AdminSection, label: 'Have My Back', icon: FaHeart },
     { id: 'alumni-game' as AdminSection, label: 'Alumni Game Sign-Ups', icon: FaHockeyPuck },
     { id: 'pizza-pins' as AdminSection, label: 'Pizza Pins Sales', icon: FaPizzaSlice },
     { id: 'golf-outing' as AdminSection, label: 'Golf Outing', icon: FaGolfBall },
@@ -65,6 +67,8 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         return <GolfOutingAdmin />;
       case 'topgolf':
         return <TopgolfAdmin />;
+      case 'have-my-back':
+        return <HaveMyBackAdmin />;
       case 'alumni-game':
         return <AlumniGameAdmin />;
       case 'event-visibility':
