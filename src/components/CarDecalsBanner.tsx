@@ -1,6 +1,5 @@
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FaCar } from 'react-icons/fa';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { isDevPreview } from '../utils/devPreview';
 import { DECAL_EVENT_KEY, DECAL_PATH, DECAL_PRICE, DECAL_SIZE, decalsAreClosed } from '../data/carDecals';
@@ -23,8 +22,15 @@ const CarDecalsBanner = () => {
     >
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-6">
-          <div className="flex items-center gap-4 text-center lg:text-left">
-            <FaCar className="hidden sm:block text-yellow-400 text-3xl sm:text-4xl flex-shrink-0" aria-hidden="true" />
+          <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:gap-4 lg:text-left">
+            {/* The decal itself, cut from the flyer's car window. */}
+            <img
+              src="/images/car-decal.webp"
+              alt="The decal: a sled hockey player, the number 8 and the words Sled Hockey"
+              width={360}
+              height={239}
+              className="h-20 w-auto flex-shrink-0 rounded-lg ring-1 ring-white/25 sm:h-24"
+            />
             <div>
               <div className="text-yellow-400 text-xs sm:text-sm font-display font-bold tracking-widest uppercase">
                 Show your support on the road
