@@ -1,6 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
-import { FaTimes, FaHockeyPuck, FaBirthdayCake } from 'react-icons/fa';
+import { Link } from 'react-router-dom';
+import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
 import { useTeamRoster } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
 import { getYearsWithTeamDisplay } from '../utils/dateUtils';
@@ -11,6 +12,10 @@ import PlayerStatsSection from './PlayerStatsSection';
 import PlayerCardFront from './PlayerCardFront';
 import PlayerCardBack from './PlayerCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
+import { useEventVisibility } from '../hooks/useEventVisibility';
+import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
+import { isDevPreview } from '../utils/devPreview';
+import { HMB_EVENT_KEY, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 
 const Team = () => {
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithTeams | null>(null);
@@ -22,6 +27,17 @@ const Team = () => {
   const { currentTeam, teamConfig } = useTeam();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
+
+  // Have My Back: while the promotion is switched on, each player's card links
+  // to the sign-up with that player chosen, and the profile lists the names
+  // going on their shirt. Youth roster only, like the promotion itself.
+  const { isEventVisible, loading: visibilityLoading } = useEventVisibility();
+  const hmbOn =
+    currentTeam === 'youth' &&
+    !visibilityLoading &&
+    (isEventVisible(HMB_EVENT_KEY) || isDevPreview());
+  const hmbOpen = hmbOn && !hmbIsClosed();
+  const { forPlayer: backersFor } = useHaveMyBackSupporters(hmbOn);
 
   // Handle card tap on mobile: first tap flips, second tap opens modal
   const handleCardClick = useCallback((id: string, openModal: () => void) => {
@@ -177,6 +193,19 @@ const Team = () => {
                   </div>
                 </div>
                 </div>
+                {/* A sibling of the card, not a child: the card is one big
+                    button and a link cannot sit inside a button. */}
+                {hmbOpen && (
+                  <Link
+                    to={hmbPlayerLink(player.id)}
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full border border-accent/60 px-2 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
+                  >
+                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
+                    <span>
+                      Have {player.first_name}'s back
+                    </span>
+                  </Link>
+                )}
               </motion.div>
             ))}
             </div>
@@ -328,6 +357,16 @@ const Team = () => {
                 seasons={seasonTotals.filter((t) => t.player_id === zoomedPlayer.id)}
               />
             </motion.div>
+            {hmbOpen && (
+              <Link
+                to={hmbPlayerLink(zoomedPlayer.id)}
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-6 py-3 text-sm font-bold text-dark-steel"
+              >
+                <FaHeart aria-hidden="true" />
+                Have {zoomedPlayer.first_name}'s back
+              </Link>
+            )}
             <div className="flex gap-3">
               <button
                 type="button"
@@ -441,6 +480,38 @@ const Team = () => {
                       </div>
                     </div>
                   </div>
+
+                  {hmbOn && (() => {
+                    const backers = backersFor(selectedPlayer.id);
+                    if (!hmbOpen && backers.length === 0) return null;
+                    return (
+                      <div className="mb-6 rounded-lg bg-[#14267F] p-5 text-white">
+                        <h3 className="font-sport text-2xl tracking-wide">
+                          {backers.length > 0 ? `Has ${selectedPlayer.first_name}'s back` : `Have ${selectedPlayer.first_name}'s back`}
+                        </h3>
+                        {backers.length > 0 ? (
+                          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/90">
+                            {backers.map((b) => (
+                              <li key={b.id}>{b.shirt_name}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1 text-sm text-white/85">
+                            Be the first name on the back of {selectedPlayer.first_name}'s Have My Back shirt.
+                          </p>
+                        )}
+                        {hmbOpen && (
+                          <Link
+                            to={hmbPlayerLink(selectedPlayer.id)}
+                            className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-dark-steel hover:bg-yellow-300"
+                          >
+                            <FaHeart aria-hidden="true" />
+                            Add your name from $25
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <PlayerStatsSection playerId={selectedPlayer.id} />
                 </div>

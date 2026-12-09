@@ -177,6 +177,26 @@ const ROUTES = [
     `,
   },
   {
+    path: '/have-my-back',
+    title: 'Have My Back: Back a Player | Wings of Steel Sled Hockey',
+    description: "Back a Wings of Steel sled hockey player. Your name is printed on the back of that player's Have My Back T-shirt. $25 individual, $50 family, $100 business.",
+    h1: 'Have My Back: Back a Player. Support a Dream.',
+    // Shown when the link is shared on Facebook or in a text. Facts are in
+    // src/data/haveMyBack.ts.
+    ogImage: 'https://wingsofsteel.org/images/have-my-back-share.jpg',
+    content: `
+      <p>Choose the Wings of Steel player you want to support. Your name is printed on the back
+      of that player's Have My Back T-shirt, alongside their other supporters.</p>
+      <h2>Supporter Levels</h2>
+      <p><strong>$25 Individual Supporter:</strong> one individual name printed on a player's shirt.<br>
+      <strong>$50 Family Supporter:</strong> one family name printed on a player's shirt.<br>
+      <strong>$100 Business Supporter:</strong> company or business name printed on a player's shirt.</p>
+      <p>Every dollar pays for ice time, sleds and travel. <strong>No child pays to play.</strong></p>
+      <p><a href="/events">All events</a> | <a href="/donate">Make a donation</a> |
+      <a href="/">Back to home</a></p>
+    `,
+  },
+  {
     path: '/events',
     title: 'Events | Wings of Steel Sled Hockey',
     description: 'Upcoming Wings of Steel events and fundraisers, including the Topgolf fundraiser on October 25, 2026 in Mount Laurel, NJ. Golf outings, community events, and more.',
@@ -378,6 +398,14 @@ function generateRouteHTML(baseHTML, route) {
   );
 
   // Update Twitter tags
+  // Optional per-route share image; routes without one keep the site default.
+  if (route.ogImage) {
+    html = html.replace(
+      /<meta property="(og|twitter):image" content="[^"]*">/g,
+      `<meta property="$1:image" content="${route.ogImage}">`
+    );
+  }
+
   html = html.replace(
     /<meta property="twitter:url" content="[^"]*">/,
     `<meta property="twitter:url" content="${canonical}">`

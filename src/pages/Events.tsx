@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Calendar, MapPin, ArrowRight } from 'lucide-react'
-import { FaGolfBall, FaHockeyPuck } from 'react-icons/fa'
+import { FaGolfBall, FaHeart, FaHockeyPuck } from 'react-icons/fa'
 import { Link } from 'react-router-dom'
 import { useEventVisibility } from '../hooks/useEventVisibility'
 
@@ -18,6 +18,19 @@ interface EventCard {
 }
 
 const allEvents: EventCard[] = [
+  {
+    key: 'have-my-back',
+    name: 'Have My Back',
+    tagline: 'Back a player. Support a dream.',
+    date: 'Open now',
+    location: 'Online, $25 / $50 / $100',
+    description:
+      "Choose the player you want to support. Your name, family name or business name is printed on the back of that player's Have My Back T-shirt, alongside their other supporters.",
+    href: '/have-my-back',
+    icon: <FaHeart className="text-3xl" />,
+    color: 'from-yellow-400 to-yellow-600',
+    image: '/images/have-my-back-flyer.webp',
+  },
   {
     key: 'alumni-game',
     name: '25th Anniversary Alumni Game',
