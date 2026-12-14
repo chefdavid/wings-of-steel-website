@@ -242,11 +242,11 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
 
   // Which team a plain donation is for. Asked only on general donations: an
   // event checkout already says what the money is for. It starts on the team
-  // whose pages the donor is on, when that is known. Read from the context
+  // whose pages the donor is on, and on youth when that is not known. Read from the context
   // directly because the form also renders outside the team provider.
   const siteTeam = useContext(TeamContext)?.currentTeam ?? null;
   const isGeneralDonation = !eventTag || eventTag === 'general-donation';
-  const [teamType, setTeamType] = useState<TeamType | null>(siteTeam);
+  const [teamType, setTeamType] = useState<TeamType | null>(siteTeam ?? 'youth');
   // Set when the donor picks a player from the roster list: the gift then
   // follows that player's team and the team question is not shown.
   const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(null);
