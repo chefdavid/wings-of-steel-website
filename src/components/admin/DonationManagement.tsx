@@ -2,24 +2,36 @@ import { useState, useEffect } from 'react';
 import { useDonations } from '../../hooks/useDonations';
 import { Download, Search, Filter, Mail, X, CheckCircle, AlertCircle, Eye, EyeOff, Trash2, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import DonationAnalysis, { RANGES, rangeBounds, type AnalysisRange } from './DonationAnalysis';
 
 const DonationManagement = () => {
   const [filterType, setFilterType] = useState<'all' | 'one-time' | 'recurring'>('all');
   const [filterStatus, setFilterStatus] = useState<'active' | 'all' | 'pending' | 'succeeded' | 'failed' | 'canceled'>('active');
-  const [filterDateRange, setFilterDateRange] = useState<'all' | 'month' | 'year'>('all');
+  // One period drives both the Money in panel and the table below it.
+  const [range, setRange] = useState<AnalysisRange>('30d');
   const [filterEvent, setFilterEvent] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDonation, setSelectedDonation] = useState<any>(null);
   const [syncing, setSyncing] = useState(false);
 
-  const { donations, statistics, loading, refetch } = useDonations({
+  const { donations: fetchedDonations, statistics, loading, refetch } = useDonations({
     type: filterType === 'all' ? undefined : filterType,
     status: filterStatus === 'all' || filterStatus === 'active' ? undefined : filterStatus,
     hideAbandoned: filterStatus === 'active',
-    dateRange: filterDateRange === 'all' ? undefined : filterDateRange,
     search: searchTerm || undefined,
-    eventTag: filterEvent === 'all' ? undefined : (filterEvent.startsWith('topgolf') ? filterEvent : filterEvent),
+    // 'player-donation' is not a stored tag: it is a general donation that names a player or coach.
+    eventTag: filterEvent === 'all' ? undefined : filterEvent === 'player-donation' ? 'general-donation' : filterEvent,
     excludeEventTagPrefix: filterEvent === 'all' ? 'topgolf' : undefined,
+  });
+
+  // A gift made in a player's or coach's name is stored as a general donation
+  // with player_name set. The admin calls it what it is.
+  const rangeStart = rangeBounds(range).start;
+  const donations = fetchedDonations.filter((d) => {
+    if (rangeStart && new Date(d.created_at) < rangeStart) return false;
+    if (filterEvent === 'player-donation') return !!d.player_name;
+    if (filterEvent === 'general-donation') return !d.player_name;
+    return true;
   });
 
   const syncPendingPayments = async () => {
@@ -76,7 +88,7 @@ const DonationManagement = () => {
       d.company_name || '',
       `$${d.amount.toFixed(2)}`,
       d.donation_type,
-      d.event_tag || '',
+      eventLabel(d, true),
       d.team_type ? teamLabel(d.team_type) : '',
       d.player_name || '',
       d.is_anonymous ? 'Yes' : 'No',
@@ -107,6 +119,26 @@ const DonationManagement = () => {
     new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 
   const isGeneral = (d: any) => !d.event_tag || d.event_tag === 'general-donation';
+
+  // One place for the event name, used by the table, the detail view and the CSV.
+  const eventLabel = (d: any, long = false): string => {
+    const tag = d.event_tag;
+    if (isGeneral(d)) {
+      if (!d.player_name) return 'General Donation';
+      return /^coach\s/i.test(d.player_name) ? 'Coach Donation' : 'Player Donation';
+    }
+    if (tag === 'topgolf-oct-2026') return long ? 'Topgolf Fundraiser — Oct 25, 2026' : 'Topgolf — Oct 2026';
+    if (tag === 'topgolf-youth') return long ? 'Topgolf Fundraiser — Youth Team' : 'Topgolf — Youth';
+    if (tag === 'topgolf-adult') return long ? 'Topgolf Fundraiser — Adult Team' : 'Topgolf — Adult';
+    if (tag === 'hockey-for-a-cause') return 'Hockey for a Cause';
+    if (tag === 'car-decals-2026-27') return 'Car Decals';
+    if (tag === 'golf-outing') {
+      return !long && d.message?.startsWith('Golf Outing Sponsorship:')
+        ? d.message.replace('Golf Outing Sponsorship: ', '')
+        : 'Golf Outing';
+    }
+    return tag.replace(/-/g, ' ');
+  };
 
   // A general gift may include the optional card-fee top-up (2.9% + 30c, see
   // create-donation-payment.js). The row stores only the total, so split it
@@ -213,7 +245,9 @@ const DonationManagement = () => {
           </div>
         </div>
 
-        {/* Statistics Cards */}
+        <DonationAnalysis range={range} onRange={setRange} />
+
+        {/* All-time totals */}
         {statistics && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
             <div className="bg-white rounded-lg shadow p-4">
@@ -325,6 +359,8 @@ const DonationManagement = () => {
             >
               <option value="all">All Events</option>
               <option value="general-donation">General Donations</option>
+              <option value="player-donation">Player &amp; Coach Donations</option>
+              <option value="car-decals-2026-27">Car Decals</option>
               <option value="hockey-for-a-cause">Hockey for a Cause</option>
               <option value="golf-outing">Golf Outing</option>
             </select>
@@ -353,13 +389,13 @@ const DonationManagement = () => {
             </select>
 
             <select
-              value={filterDateRange}
-              onChange={(e) => setFilterDateRange(e.target.value as any)}
+              value={range}
+              onChange={(e) => setRange(e.target.value as AnalysisRange)}
               className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-steel-blue focus:border-transparent"
             >
-              <option value="all">All Time</option>
-              <option value="month">This Month</option>
-              <option value="year">This Year</option>
+              {RANGES.map((r) => (
+                <option key={r.value} value={r.value}>{r.label}</option>
+              ))}
             </select>
           </div>
         </div>
@@ -402,31 +438,21 @@ const DonationManagement = () => {
                       {formatCurrency(donation.amount)}
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap">
-                      {donation.event_tag ? (
-                        <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                          donation.event_tag.startsWith('topgolf')
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : donation.event_tag === 'hockey-for-a-cause'
-                            ? 'bg-red-100 text-red-800'
-                            : donation.event_tag === 'golf-outing'
-                            ? 'bg-green-100 text-green-800'
+                      <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        isGeneral(donation)
+                          ? donation.player_name
+                            ? 'bg-amber-100 text-amber-900'
                             : 'bg-purple-100 text-purple-800'
-                        }`}>
-                          {donation.event_tag === 'topgolf-oct-2026' ? 'Topgolf — Oct 2026'
-                            : donation.event_tag === 'topgolf-youth' ? 'Topgolf — Youth'
-                            : donation.event_tag === 'topgolf-adult' ? 'Topgolf — Adult'
-                            : donation.event_tag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
-                            : donation.event_tag === 'general-donation' ? 'General Donation'
-                            : donation.event_tag === 'car-decals-2026-27' ? 'Car Decals'
-                            : donation.event_tag === 'golf-outing'
-                              ? (donation.message?.startsWith('Golf Outing Sponsorship:')
-                                ? donation.message.replace('Golf Outing Sponsorship: ', '')
-                                : 'Golf Outing')
-                            : donation.event_tag.replace(/-/g, ' ')}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400 text-sm">—</span>
-                      )}
+                          : (donation.event_tag ?? "").startsWith("topgolf")
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : donation.event_tag === 'hockey-for-a-cause'
+                          ? 'bg-red-100 text-red-800'
+                          : donation.event_tag === 'golf-outing'
+                          ? 'bg-green-100 text-green-800'
+                          : 'bg-slate-100 text-slate-800'
+                      }`}>
+                        {eventLabel(donation)}
+                      </span>
                       {donation.team_type && (
                         <span className="ml-2 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-sky-100 text-sky-800">
                           {donation.team_type === 'adult' ? 'Adult' : 'Youth'}
@@ -556,20 +582,10 @@ const DonationManagement = () => {
                   <label className="text-sm font-medium text-gray-500">Type</label>
                   <p className="text-gray-900 capitalize">{selectedDonation.donation_type}</p>
                 </div>
-                {selectedDonation.event_tag && (
-                  <div>
-                    <label className="text-sm font-medium text-gray-500">Event</label>
-                    <p className="text-gray-900">
-                      {selectedDonation.event_tag === 'topgolf-oct-2026' ? 'Topgolf Fundraiser — Oct 25, 2026'
-                        : selectedDonation.event_tag === 'topgolf-youth' ? 'Topgolf Fundraiser — Youth Team'
-                        : selectedDonation.event_tag === 'topgolf-adult' ? 'Topgolf Fundraiser — Adult Team'
-                        : selectedDonation.event_tag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
-                        : selectedDonation.event_tag === 'golf-outing' ? 'Golf Outing'
-                        : selectedDonation.event_tag === 'car-decals-2026-27' ? 'Car Decals'
-                        : selectedDonation.event_tag.replace(/-/g, ' ')}
-                    </p>
-                  </div>
-                )}
+                <div>
+                  <label className="text-sm font-medium text-gray-500">Event</label>
+                  <p className="text-gray-900 capitalize">{eventLabel(selectedDonation, true)}</p>
+                </div>
                 <div>
                   <label className="text-sm font-medium text-gray-500">Team</label>
                   <p className="text-gray-900">
