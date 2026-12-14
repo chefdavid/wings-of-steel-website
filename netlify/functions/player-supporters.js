@@ -103,7 +103,7 @@ export const handler = async (event) => {
       supabase.from('coaches').select('id, name, first_name, last_name'),
       supabase
         .from('donations')
-        .select('donor_name, donor_email, player_name, is_anonymous, created_at')
+        .select('donor_name, donor_email, player_name, is_anonymous, created_at, event_tag')
         .eq('payment_status', 'succeeded')
         .not('player_name', 'is', null)
         .neq('player_name', '')
@@ -118,6 +118,9 @@ export const handler = async (event) => {
     // honoree -> donor -> display name (null = counted, not named)
     const byHonoree = new Map();
     for (const gift of donationsRes.data) {
+      // Only gifts count. A car decal order also fills player_name (whose number
+      // is on the decal), and that buyer is a customer, not a supporter.
+      if (gift.event_tag && gift.event_tag !== 'general-donation') continue;
       const who = match(gift.player_name, players, coaches);
       if (!who) continue;
       const key = `${who.kind}:${who.id}`;

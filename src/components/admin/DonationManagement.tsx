@@ -172,7 +172,8 @@ const DonationManagement = () => {
     }
     const split = feeSplit(d);
     if (split) lines.push(`${formatCurrency(split.gift)} gift + ${formatCurrency(split.fee)} card fee covered`);
-    if (d.player_name) lines.push(`In honor of ${d.player_name}`);
+    // On an event or decal order player_name is the buyer's player, not an honoree.
+    if (d.player_name) lines.push(isGeneral(d) ? `In honor of ${d.player_name}` : `Player: ${d.player_name}`);
     if (d.company_name) lines.push(d.company_name);
     if (d.donation_type === 'recurring') lines.push('Monthly gift');
     if (d.message) lines.push(`"${d.message.length > 70 ? `${d.message.slice(0, 70)}...` : d.message}"`);
