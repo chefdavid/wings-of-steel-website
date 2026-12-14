@@ -12,6 +12,15 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+// Estimate of the card fee (2.9% + $0.30), used to work out the "cover the
+// fee" top-up. Keep in step with CARD_FEE_* in src/components/DonationForm.tsx.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+
+// Total in cents that leaves the nonprofit with the full gift after the fee.
+const totalCentsCoveringFee = (giftCents) =>
+  Math.round((giftCents + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE));
+
 export const handler = async (event, context) => {
   // Enable CORS
   const headers = {
@@ -52,7 +61,8 @@ export const handler = async (event, context) => {
       donationAmount = null,
       teamType = null,
       existingDonationId = null,
-      existingPaymentIntentId = null
+      existingPaymentIntentId = null,
+      coverFee = false
     } = JSON.parse(event.body);
 
     // Which team the gift is for. Only 'youth' or 'adult' is kept; anything
@@ -93,6 +103,17 @@ export const handler = async (event, context) => {
       };
     }
 
+    // The browser sends only the gift and a yes/no. The fee is worked out here,
+    // never taken from the browser, and only for plain donations (not events).
+    const isGeneralDonation = !eventTag || eventTag === 'general-donation';
+    const giftCents = Math.round(amount * 100);
+    const feeCovered = coverFee === true && isGeneralDonation;
+    const chargeCents = feeCovered ? totalCentsCoveringFee(giftCents) : giftCents;
+    const chargeAmount = chargeCents / 100; // what the donor pays; stored in donations.amount
+    const feeMetadata = isGeneralDonation
+      ? { gift_amount: (giftCents / 100).toFixed(2), fee_covered: feeCovered ? ((chargeCents - giftCents) / 100).toFixed(2) : '0' }
+      : {};
+
     console.log(`Creating ${donationType} donation for: ${donorInfo.name}, amount: $${amount}`);
 
     let paymentIntent;
@@ -121,7 +142,7 @@ export const handler = async (event, context) => {
       }
 
       // Create Stripe subscription for monthly recurring donation
-      const priceId = await getOrCreatePriceId(stripe, amount);
+      const priceId = await getOrCreatePriceId(stripe, chargeAmount);
       
       subscription = await stripe.subscriptions.create({
         customer: customer.id,
@@ -138,7 +159,8 @@ export const handler = async (event, context) => {
           campaign_id: campaignId || '',
           event_tag: eventTag || '',
           team_type: team || '',
-          is_anonymous: donorInfo.isAnonymous ? 'true' : 'false'
+          is_anonymous: donorInfo.isAnonymous ? 'true' : 'false',
+          ...feeMetadata
         }
       });
 
@@ -195,7 +217,8 @@ export const handler = async (event, context) => {
           golf_registration_id: golfRegistrationId || '',
           ticket_count: ticketCount != null ? String(ticketCount) : '',
           ticket_amount: ticketAmount != null ? String(ticketAmount) : '',
-          addon_donation: donationAmount != null ? String(donationAmount) : ''
+          addon_donation: donationAmount != null ? String(donationAmount) : '',
+          ...feeMetadata
       };
 
       // The donor pressed Back and then Continue again: reuse the open payment
@@ -219,7 +242,7 @@ export const handler = async (event, context) => {
             const open = await stripe.paymentIntents.retrieve(existingPaymentIntentId);
             if (['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(open.status)) {
               const reused = await stripe.paymentIntents.update(open.id, {
-                amount: Math.round(amount * 100),
+                amount: chargeCents,
                 description,
                 metadata: intentMetadata,
                 receipt_email: donorInfo.email,
@@ -232,7 +255,7 @@ export const handler = async (event, context) => {
                   donor_email: donorInfo.email,
                   donor_phone: donorInfo.phone || null,
                   company_name: donorInfo.companyName || null,
-                  amount: amount,
+                  amount: chargeAmount,
                   player_name: donorInfo.playerName || null,
                   is_anonymous: donorInfo.isAnonymous || false,
                   message: donorInfo.message || null,
@@ -269,7 +292,7 @@ export const handler = async (event, context) => {
 
       // Create one-time payment intent
       paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(amount * 100), // Convert to cents
+        amount: chargeCents, // cents
         currency: 'usd',
         automatic_payment_methods: {
           enabled: true,
@@ -288,7 +311,7 @@ export const handler = async (event, context) => {
       donor_email: donorInfo.email,
       donor_phone: donorInfo.phone || null,
       company_name: donorInfo.companyName || null,
-      amount: amount,
+      amount: chargeAmount,
       donation_type: donationType,
       player_name: donorInfo.playerName || null,
       is_anonymous: donorInfo.isAnonymous || false,
