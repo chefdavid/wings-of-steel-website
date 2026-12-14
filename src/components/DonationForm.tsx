@@ -414,7 +414,8 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   const inputPlaceholder = embedded ? 'placeholder-gray-400' : 'placeholder-gray-400';
   const focusBorder = 'focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/50';
   const presetBase = embedded ? 'border-gray-300 bg-white text-gray-900 hover:border-yellow-400' : 'border-steel-blue bg-dark-steel text-white hover:border-yellow-400';
-  const presetActive = 'border-yellow-400 bg-yellow-400/30 text-yellow-400';
+  // Solid yellow with black text: yellow text on a pale yellow tint was unreadable.
+  const presetActive = 'border-yellow-400 bg-yellow-400 text-black';
   const checkboxBg = embedded ? 'bg-white border-gray-300' : 'bg-steel-gray/30 border-steel-blue';
   const dropdownBg = embedded ? 'bg-white border-gray-300' : 'bg-dark-steel border-steel-blue';
   const dropdownHover = embedded ? 'hover:bg-gray-100' : 'hover:bg-steel-blue/30';
