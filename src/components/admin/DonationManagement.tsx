@@ -60,6 +60,7 @@ const DonationManagement = () => {
       'Amount',
       'Type',
       'Event',
+      'Team',
       'Player Name',
       'Anonymous',
       'Status',
@@ -76,6 +77,7 @@ const DonationManagement = () => {
       `$${d.amount.toFixed(2)}`,
       d.donation_type,
       d.event_tag || '',
+      d.team_type ? teamLabel(d.team_type) : '',
       d.player_name || '',
       d.is_anonymous ? 'Yes' : 'No',
       statusLabel(d.payment_status),
@@ -98,6 +100,8 @@ const DonationManagement = () => {
 
   // 'canceled' is what the sync sets on a checkout nobody finished.
   const statusLabel = (status: string) => (status === 'canceled' ? 'abandoned' : status);
+
+  const teamLabel = (team: string) => (team === 'adult' ? 'Adult Team' : 'Youth Team');
 
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
@@ -369,6 +373,11 @@ const DonationManagement = () => {
                       ) : (
                         <span className="text-gray-400 text-sm">—</span>
                       )}
+                      {donation.team_type && (
+                        <span className="ml-2 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-sky-100 text-sky-800">
+                          {donation.team_type === 'adult' ? 'Adult' : 'Youth'}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap">
                       <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
@@ -475,6 +484,12 @@ const DonationManagement = () => {
                     </p>
                   </div>
                 )}
+                <div>
+                  <label className="text-sm font-medium text-gray-500">Team</label>
+                  <p className="text-gray-900">
+                    {selectedDonation.team_type ? teamLabel(selectedDonation.team_type) : 'Not specified'}
+                  </p>
+                </div>
                 {selectedDonation.player_name && (
                   <div>
                     <label className="text-sm font-medium text-gray-500">In Honor Of</label>

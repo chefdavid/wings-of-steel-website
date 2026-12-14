@@ -312,6 +312,27 @@ body {
   border: 1.3cqw solid var(--pc-ink);
 }
 
+/* Coach cards: the role, on a gold strip over the corner of the photo. */
+.pc-role {
+  position: absolute;
+  right: 5cqw;
+  top: 35cqw;
+  z-index: 3;
+  max-width: 62cqw;
+  padding: 1cqw 2.4cqw;
+  background: var(--pc-gold);
+  border: 0.8cqw solid var(--pc-ink);
+  font-family: 'Oswald', 'Arial Narrow', sans-serif;
+  font-weight: 600;
+  font-size: 3.6cqw;
+  line-height: 1.25;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* No number assigned yet: no badge, so the nameplate takes the full width. */
 .pc-plate-wide {
   right: 4cqw;
@@ -411,6 +432,11 @@ body {
   border: 0.8cqw solid var(--pc-navy);
 }
 
+/* Coach card back: two facts, no age. */
+.pb-facts-2 {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .pb-facts div {
   padding: 2cqw 0;
   text-align: center;
@@ -460,6 +486,21 @@ body {
 .pb-table td:first-child {
   padding-left: 2cqw;
   text-align: left;
+}
+
+/* Coach card back: one column of text rather than a stat line. */
+.pb-list th,
+.pb-list td {
+  padding-left: 2cqw;
+  padding-right: 2cqw;
+  text-align: left;
+}
+
+.pb-list td {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 0;
 }
 
 .pb-table .pb-total td {
