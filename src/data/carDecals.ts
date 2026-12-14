@@ -38,3 +38,12 @@ export const decalCount = (items: DecalItem[] | null | undefined) =>
 /** "2 x #8, 1 x #27" */
 export const decalSummary = (items: DecalItem[] | null | undefined) =>
   (items ?? []).map((item) => `${item.quantity} x #${item.number}`).join(', ')
+
+/** Link to the order form with a player's number and name filled in. */
+export const decalLinkFor = (playerName: string, jerseyNumber?: number | string | null) => {
+  const params = new URLSearchParams({ player: playerName })
+  const number = String(jerseyNumber ?? '').trim()
+  // 0 means "to be decided" on the roster, so leave the number for the buyer.
+  if (/^\d{1,2}$/.test(number) && Number(number) !== 0) params.set('number', number)
+  return `${DECAL_PATH}?${params.toString()}#order`
+}

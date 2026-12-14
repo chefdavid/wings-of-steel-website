@@ -177,7 +177,15 @@ const CarDecals = () => {
     stripeService.getStripe().then(setStripePromise)
     // The home page banner links straight to the form; the router does not
     // scroll to a hash by itself.
-    if (window.location.hash === '#order') {
+    // A link from a player's profile or a donation thank-you names the player.
+    const params = new URLSearchParams(window.location.search)
+    const forPlayer = params.get('player')?.trim().slice(0, 120)
+    const forNumber = params.get('number')?.trim()
+    if (forPlayer) setPlayerName(forPlayer)
+    if (forNumber && /^\d{1,2}$/.test(forNumber)) {
+      setLines([{ key: 1, number: forNumber, quantity: 1 }])
+    }
+    if (window.location.hash === '#order' || forPlayer) {
       document.getElementById('order')?.scrollIntoView()
     }
   }, [])
