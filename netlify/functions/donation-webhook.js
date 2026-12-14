@@ -101,8 +101,10 @@ async function handlePaymentIntentSucceeded(paymentIntent) {
   // (set at intent creation) and fall back to stripe_payment_intent_id.
   await markGolfRegistrationPaid(paymentIntent);
 
-  // Check if this is a donation payment
-  if (paymentIntent.metadata?.donation_type) {
+  // Check if this is a one-time donation payment. A subscription invoice's
+  // payment is handled by invoice.payment_succeeded, so skip it here to keep
+  // the thank-you emails to one per payment.
+  if (paymentIntent.metadata?.donation_type && !paymentIntent.invoice) {
     try {
       // Update donation status
       const { error: updateError } = await supabase
@@ -248,20 +250,8 @@ async function handleSubscriptionCreated(subscription) {
 
   if (subscription.metadata?.donation_type === 'recurring') {
     try {
-      // Update donation record with subscription ID if not already set
-      const { error } = await supabase
-        .from('donations')
-        .update({
-          stripe_subscription_id: subscription.id,
-          payment_status: 'succeeded',
-          updated_at: new Date().toISOString()
-        })
-        .eq('stripe_payment_intent_id', subscription.latest_invoice?.payment_intent);
-
-      if (error) {
-        console.error('Error updating donation with subscription:', error);
-      }
-
+      // The donation row is marked paid by invoice.payment_succeeded, not here:
+      // a new subscription is 'incomplete' until its first invoice is paid.
       // Update subscription record
       const { error: subError } = await supabase
         .from('donation_subscriptions')
@@ -284,83 +274,124 @@ async function handleSubscriptionCreated(subscription) {
 }
 
 // Handle successful recurring payment (invoice paid)
+// Stripe does not copy subscription metadata onto invoices, so key off
+// invoice.subscription and billing_reason instead.
 async function handleInvoicePaymentSucceeded(invoice) {
   console.log('Invoice payment succeeded:', invoice.id);
 
-  if (invoice.subscription && invoice.metadata?.donation_type === 'recurring') {
-    try {
-      // Find the original donation by subscription ID
-      const { data: donation, error: findError } = await supabase
-        .from('donations')
-        .select('id')
-        .eq('stripe_subscription_id', invoice.subscription)
-        .single();
+  if (!invoice.subscription || !invoice.payment_intent) return;
 
-      if (findError || !donation) {
-        console.error('Error finding donation for subscription:', findError);
-        return;
-      }
-
-      // Create a new donation record for this recurring payment
-      const subscriptionData = await supabase
-        .from('donation_subscriptions')
-        .select('donation_id, stripe_customer_id')
-        .eq('stripe_subscription_id', invoice.subscription)
-        .single();
-
-      if (subscriptionData.data) {
-        const originalDonation = await supabase
-          .from('donations')
-          .select('*')
-          .eq('id', subscriptionData.data.donation_id)
-          .single();
-
-        if (originalDonation.data) {
-          const recurringDonation = {
-            donor_name: originalDonation.data.donor_name,
-            donor_email: originalDonation.data.donor_email,
-            donor_phone: originalDonation.data.donor_phone,
-            company_name: originalDonation.data.company_name,
-            amount: invoice.amount_paid / 100, // Convert from cents
-            donation_type: 'recurring',
-            player_name: originalDonation.data.player_name,
-            is_anonymous: originalDonation.data.is_anonymous,
-            stripe_payment_intent_id: invoice.payment_intent,
-            stripe_subscription_id: invoice.subscription,
-            payment_status: 'succeeded',
-            campaign_id: originalDonation.data.campaign_id
-          };
-          // A monthly gift stays with the team the donor chose at sign-up.
-          if (originalDonation.data.team_type) {
-            recurringDonation.team_type = originalDonation.data.team_type;
-          }
-
-          const { error: insertError } = await supabase
-            .from('donations')
-            .insert(recurringDonation);
-
-          if (insertError) {
-            console.error('Error creating recurring donation record:', insertError);
-          } else {
-            console.log('Recurring donation record created');
-            // Trigger thank you email for recurring payment
-          }
-        }
-      }
-
-      // Update subscription current_period_end
-      const subscription = await stripe.subscriptions.retrieve(invoice.subscription);
-      await supabase
-        .from('donation_subscriptions')
-        .update({
-          current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
-          updated_at: new Date().toISOString()
-        })
-        .eq('stripe_subscription_id', invoice.subscription);
-
-    } catch (dbError) {
-      console.error('Database error:', dbError);
+  try {
+    if (invoice.billing_reason === 'subscription_create') {
+      await markFirstMonthlyPaymentPaid(invoice);
+    } else if (invoice.billing_reason === 'subscription_cycle') {
+      await recordMonthlyRenewal(invoice);
     }
+
+    // Keep the subscription record's status and period current
+    const subscription = await stripe.subscriptions.retrieve(invoice.subscription);
+    await supabase
+      .from('donation_subscriptions')
+      .update({
+        status: subscription.status,
+        current_period_end: new Date(subscription.current_period_end * 1000).toISOString(),
+        updated_at: new Date().toISOString()
+      })
+      .eq('stripe_subscription_id', invoice.subscription);
+  } catch (dbError) {
+    console.error('Database error:', dbError);
+  }
+}
+
+// First payment of a monthly gift: the row already exists as 'pending'
+// (create-donation-payment.js). Flip it once and send the same emails a
+// one-time gift gets. The update only matches a row that is not yet
+// 'succeeded', so a Stripe retry or a duplicate event sends nothing twice.
+async function markFirstMonthlyPaymentPaid(invoice) {
+  const { data: updated, error } = await supabase
+    .from('donations')
+    .update({
+      payment_status: 'succeeded',
+      updated_at: new Date().toISOString()
+    })
+    .eq('stripe_payment_intent_id', invoice.payment_intent)
+    .eq('stripe_subscription_id', invoice.subscription)
+    .neq('payment_status', 'succeeded')
+    .select('*');
+
+  if (error) {
+    console.error('Error marking first monthly payment paid:', error);
+    return;
+  }
+  if (!updated || updated.length === 0) {
+    console.log('First monthly payment already recorded or no matching row:', invoice.payment_intent);
+    return;
+  }
+
+  try {
+    for (const donation of updated) {
+      await sendThankYouEmail(donation);
+      await sendAdminNotification(donation);
+    }
+  } catch (emailError) {
+    console.error('Error sending emails:', emailError);
+    // Don't fail the webhook if email fails
+  }
+}
+
+// Each paid renewal becomes its own succeeded donation row, copied from the
+// subscription's original row. Skips if this payment is already recorded.
+async function recordMonthlyRenewal(invoice) {
+  const { data: existing, error: existingError } = await supabase
+    .from('donations')
+    .select('id')
+    .eq('stripe_payment_intent_id', invoice.payment_intent)
+    .limit(1);
+
+  if (existingError) {
+    console.error('Error checking for existing renewal row:', existingError);
+    return;
+  }
+  if (existing && existing.length > 0) return;
+
+  const { data: originals, error: findError } = await supabase
+    .from('donations')
+    .select('*')
+    .eq('stripe_subscription_id', invoice.subscription)
+    .order('created_at', { ascending: true })
+    .limit(1);
+
+  const original = originals?.[0];
+  if (findError || !original) {
+    console.error('Error finding donation for subscription:', findError);
+    return;
+  }
+
+  const renewal = {
+    donor_name: original.donor_name,
+    donor_email: original.donor_email,
+    donor_phone: original.donor_phone,
+    company_name: original.company_name,
+    amount: invoice.amount_paid / 100, // Convert from cents
+    donation_type: 'recurring',
+    player_name: original.player_name,
+    is_anonymous: original.is_anonymous,
+    event_tag: original.event_tag,
+    campaign_id: original.campaign_id,
+    stripe_payment_intent_id: invoice.payment_intent,
+    stripe_subscription_id: invoice.subscription,
+    payment_status: 'succeeded'
+  };
+  // A monthly gift stays with the team the donor chose at sign-up.
+  if (original.team_type) {
+    renewal.team_type = original.team_type;
+  }
+
+  const { error: insertError } = await supabase.from('donations').insert(renewal);
+  if (insertError) {
+    console.error('Error creating recurring donation record:', insertError);
+  } else {
+    console.log('Recurring donation record created');
   }
 }
 
