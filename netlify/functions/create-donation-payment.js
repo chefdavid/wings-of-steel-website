@@ -169,7 +169,8 @@ export const handler = async (event, context) => {
       // Stripe labels a subscription's first payment "Subscription creation".
       // Name it, so the dashboard and payout report say what it is and which
       // team it is for. Description only: the webhook treats a payment intent
-      // with donation_type metadata as a one-time gift.
+      // with donation_type metadata as a one-time gift. The webhook marks this
+      // payment paid from invoice.payment_succeeded instead.
       try {
         await stripe.paymentIntents.update(paymentIntent.id, {
           description: `Monthly ${giftLabel}`,
