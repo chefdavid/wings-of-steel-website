@@ -9,6 +9,11 @@ import { supabase } from '../lib/supabaseClient';
 const Donate = () => {
   const [searchParams] = useSearchParams();
   const preselectedAmount = searchParams.get('amount') ? parseInt(searchParams.get('amount')!, 10) : undefined;
+  // Share links and reminder emails name the player or coach: /donate?honor=Name&team=youth
+  const honorName = searchParams.get('honor')?.trim().slice(0, 80);
+  const honoree = honorName
+    ? { name: honorName, team: searchParams.get('team') === 'adult' ? ('adult' as const) : ('youth' as const) }
+    : undefined;
 
   // SEO meta tags
   useEffect(() => {
@@ -219,7 +224,13 @@ const Donate = () => {
             viewport={{ once: true }}
             className="bg-white rounded-2xl shadow-2xl p-6 md:p-8 border border-gray-200"
           >
+            {honoree && (
+              <p className="mb-5 rounded-lg bg-yellow-100 px-4 py-3 text-center text-lg font-bold text-gray-900">
+                You are giving in honor of {honoree.name}
+              </p>
+            )}
             <DonationFormComponent
+              honoree={honoree}
               initialAmount={preselectedAmount}
               eventTag="general-donation"
               embedded={true}

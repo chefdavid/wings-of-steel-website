@@ -17,10 +17,9 @@ interface DonationModalProps {
 
 const DonationModal = ({ isOpen, onClose, onSuccess, initialAmount, eventTag, honoree }: DonationModalProps) => {
   const handleSuccess = () => {
+    // Stay open: the thank-you screen carries the share prompt, and the donor
+    // closes it when they are done.
     onSuccess?.();
-    setTimeout(() => {
-      onClose();
-    }, 3000);
   };
 
   // Prevent body scroll when modal is open

@@ -49,7 +49,6 @@ function GlobalDonationModal() {
       <DonationModal
         isOpen={isOpen}
         onClose={closeModal}
-        onSuccess={closeModal}
         initialAmount={initialAmount}
         eventTag={eventTag}
         honoree={honoree}

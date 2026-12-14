@@ -8,6 +8,7 @@ import { TeamContext } from '../contexts/URLTeamContext';
 import type { TeamType } from '../types/team';
 import type { DonationHonoree } from '../contexts/DonationModalContext';
 import DonationProgressBar from './DonationProgressBar';
+import ShareGift from './ShareGift';
 import { Loader, CreditCard, CheckCircle, Lock } from 'lucide-react';
 
 interface DonorInfo {
@@ -209,7 +210,10 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   const [amount, setAmount] = useState<number>(initialAmount || 25);
   const [customAmount, setCustomAmount] = useState<string>('');
   const [isCustom, setIsCustom] = useState(false);
-  const [success, setSuccess] = useState(false);
+  // Dev only: /donate?previewThanks=1 shows the thank-you screen without paying.
+  const [success, setSuccess] = useState(
+    () => import.meta.env.DEV && new URLSearchParams(window.location.search).has('previewThanks')
+  );
 
   // Update amount when initialAmount changes
   useEffect(() => {
@@ -387,6 +391,9 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
         <p className={embedded ? 'text-gray-600' : 'text-gray-300'}>
           Your donation has been processed successfully. A receipt has been sent to your email.
         </p>
+        {isGeneralDonation && (
+          <ShareGift honoreeName={donorInfo.playerName} team={giftTeam} embedded={embedded} />
+        )}
       </div>
     );
   }
