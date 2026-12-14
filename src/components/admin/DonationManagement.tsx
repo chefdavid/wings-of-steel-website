@@ -103,6 +103,55 @@ const DonationManagement = () => {
 
   const teamLabel = (team: string) => (team === 'adult' ? 'Adult Team' : 'Youth Team');
 
+  const formatDateTime = (value: string) =>
+    new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+  const isGeneral = (d: any) => !d.event_tag || d.event_tag === 'general-donation';
+
+  // A general gift may include the optional card-fee top-up (2.9% + 30c, see
+  // create-donation-payment.js). The row stores only the total, so split it
+  // back out when it undoes to a whole dollar.
+  const feeSplit = (d: any): { gift: number; fee: number } | null => {
+    if (!isGeneral(d)) return null;
+    const total = Number(d.amount);
+    const gift = total * (1 - 0.029) - 0.3;
+    const whole = Math.round(gift);
+    return whole > 0 && Math.abs(gift - whole) < 0.02 && Math.abs(total - whole) > 0.05
+      ? { gift: whole, fee: total - whole }
+      : null;
+  };
+
+  // What the money was for, in plain words, one fact per line.
+  const describe = (d: any): string[] => {
+    const lines: string[] = [];
+    if (Array.isArray(d.order_items) && d.order_items.length) {
+      lines.push(
+        d.order_items
+          .map((i: any) => `${i.quantity ?? i.qty ?? 1} x #${i.number ?? i.jersey_number ?? '?'}`)
+          .join(', ') + ' decals'
+      );
+    } else if (d.ticket_count) {
+      const each = d.ticket_amount && d.ticket_count ? Number(d.ticket_amount) / Number(d.ticket_count) : null;
+      lines.push(
+        `${d.ticket_count} ${d.ticket_count === 1 ? 'ticket' : 'tickets'}` +
+          (each ? ` at ${formatCurrency(each)}` : '') +
+          (Number(d.addon_donation) > 0 ? ` + ${formatCurrency(Number(d.addon_donation))} donation` : '')
+      );
+    }
+    const split = feeSplit(d);
+    if (split) lines.push(`${formatCurrency(split.gift)} gift + ${formatCurrency(split.fee)} card fee covered`);
+    if (d.player_name) lines.push(`In honor of ${d.player_name}`);
+    if (d.company_name) lines.push(d.company_name);
+    if (d.donation_type === 'recurring') lines.push('Monthly gift');
+    if (d.message) lines.push(`"${d.message.length > 70 ? `${d.message.slice(0, 70)}...` : d.message}"`);
+    if (d.reminder_sent_at) lines.push(`Reminder emailed ${formatDateTime(d.reminder_sent_at)}`);
+    if (d.fulfilled_at) lines.push(`Fulfilled ${formatDateTime(d.fulfilled_at)}`);
+    return lines;
+  };
+
+  const stripeLink = (d: any) =>
+    d.stripe_payment_intent_id ? `https://dashboard.stripe.com/payments/${d.stripe_payment_intent_id}` : null;
+
   const formatCurrency = (amount: number) => {
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -325,6 +374,7 @@ const DonationManagement = () => {
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Donor</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Amount</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Event</th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Details</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Type</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
@@ -335,6 +385,9 @@ const DonationManagement = () => {
                   <tr key={donation.id} className="hover:bg-gray-50">
                     <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
                       {new Date(donation.created_at).toLocaleDateString()}
+                      <div className="text-xs text-gray-500">
+                        {new Date(donation.created_at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                      </div>
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap">
                       <div>
@@ -342,6 +395,7 @@ const DonationManagement = () => {
                           {donation.is_anonymous ? 'Anonymous' : donation.donor_name}
                         </div>
                         <div className="text-sm text-gray-500">{donation.donor_email}</div>
+                        {donation.donor_phone && <div className="text-xs text-gray-500">{donation.donor_phone}</div>}
                       </div>
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
@@ -377,6 +431,17 @@ const DonationManagement = () => {
                         <span className="ml-2 px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full bg-sky-100 text-sky-800">
                           {donation.team_type === 'adult' ? 'Adult' : 'Youth'}
                         </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-4 text-sm text-gray-700 min-w-[14rem] max-w-xs">
+                      {describe(donation).length ? (
+                        describe(donation).map((line, i) => (
+                          <div key={i} className={i === 0 ? 'text-gray-900' : 'text-xs text-gray-500'}>
+                            {line}
+                          </div>
+                        ))
+                      ) : (
+                        <span className="text-gray-400">—</span>
                       )}
                     </td>
                     <td className="px-4 py-4 whitespace-nowrap">
@@ -465,7 +530,28 @@ const DonationManagement = () => {
                 <div>
                   <label className="text-sm font-medium text-gray-500">Amount</label>
                   <p className="text-gray-900 font-bold">{formatCurrency(selectedDonation.amount)}</p>
+                  {feeSplit(selectedDonation) && (
+                    <p className="text-xs text-gray-500">
+                      {formatCurrency(feeSplit(selectedDonation)!.gift)} gift + {formatCurrency(feeSplit(selectedDonation)!.fee)} card fee covered
+                    </p>
+                  )}
                 </div>
+                <div>
+                  <label className="text-sm font-medium text-gray-500">Date</label>
+                  <p className="text-gray-900">{formatDateTime(selectedDonation.created_at)}</p>
+                </div>
+                {selectedDonation.ticket_count ? (
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Order</label>
+                    <p className="text-gray-900">{describe(selectedDonation)[0]}</p>
+                  </div>
+                ) : null}
+                {selectedDonation.reminder_sent_at && (
+                  <div>
+                    <label className="text-sm font-medium text-gray-500">Reminder email</label>
+                    <p className="text-gray-900">Sent {formatDateTime(selectedDonation.reminder_sent_at)}</p>
+                  </div>
+                )}
                 <div>
                   <label className="text-sm font-medium text-gray-500">Type</label>
                   <p className="text-gray-900 capitalize">{selectedDonation.donation_type}</p>
@@ -512,6 +598,16 @@ const DonationManagement = () => {
               <div>
                 <label className="text-sm font-medium text-gray-500">Payment Intent ID</label>
                 <p className="text-gray-900 font-mono text-xs">{selectedDonation.stripe_payment_intent_id}</p>
+                {stripeLink(selectedDonation) && (
+                  <a
+                    href={stripeLink(selectedDonation)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm font-semibold text-steel-blue hover:text-dark-steel underline"
+                  >
+                    Open in Stripe
+                  </a>
+                )}
               </div>
 
               {selectedDonation.stripe_subscription_id && (
