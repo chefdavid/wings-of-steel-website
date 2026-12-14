@@ -32,11 +32,23 @@ interface DonationFormProps {
 }
 
 const PRESET_AMOUNTS = [5, 10, 25, 50, 100];
+const DEFAULT_GIFT = 50;
+
+// Estimate of the card fee (2.9% + $0.30), used for the "cover the fee" top-up.
+// Keep in step with CARD_FEE_* in netlify/functions/create-donation-payment.js,
+// which recomputes the total itself and does not trust this one.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+
+// Total that leaves the nonprofit with the full gift after the card fee.
+const totalCoveringFee = (gift: number) =>
+  Math.round(((Math.round(gift * 100) + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE))) / 100;
 
 // Payment form component that uses Stripe hooks (must be inside Elements provider)
 function PaymentForm({
   donorInfo,
   displayAmount,
+  chargeAmount,
   loading,
   setLoading,
   error,
@@ -49,6 +61,8 @@ function PaymentForm({
   giftTeam: TeamType | null;
   donorInfo: DonorInfo;
   displayAmount: number;
+  /** What the card is charged: the gift, plus the fee when the donor covers it. */
+  chargeAmount: number;
   loading: boolean;
   setLoading: (loading: boolean) => void;
   error: string;
@@ -138,6 +152,18 @@ function PaymentForm({
           <span className={`${subtextColor} font-medium`}>Donation Amount</span>
           <span className="text-yellow-400 font-sport text-xl">${displayAmount.toFixed(2)}</span>
         </div>
+        {chargeAmount > displayAmount && (
+          <>
+            <div className={`flex justify-between text-sm ${subtextColor} mb-1`}>
+              <span>Card fee</span>
+              <span>${(chargeAmount - displayAmount).toFixed(2)}</span>
+            </div>
+            <div className={`flex justify-between font-semibold ${textColor}`}>
+              <span>Total{donorInfo.isRecurring ? ' per month' : ''}</span>
+              <span>${chargeAmount.toFixed(2)}</span>
+            </div>
+          </>
+        )}
         {donorInfo.isRecurring && (
           <div className={`text-xs ${subtextColor} mt-1`}>
             This will be charged monthly. You can cancel anytime.
@@ -185,7 +211,7 @@ function PaymentForm({
           ) : (
             <>
               <CreditCard className="w-5 h-5" />
-              Complete Donation - ${displayAmount.toFixed(2)}
+              Donate ${chargeAmount.toFixed(2)}{donorInfo.isRecurring ? '/mo' : ''}
             </>
           )}
         </button>
@@ -206,8 +232,9 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
     console.log('Player roster not available (URLTeamProvider not found), continuing without player dropdown');
   }
 
+  const isGeneralDonation = !eventTag || eventTag === 'general-donation';
   const [stripePromise, setStripePromise] = useState<any>(null);
-  const [amount, setAmount] = useState<number>(initialAmount || 25);
+  const [amount, setAmount] = useState<number>(initialAmount || (isGeneralDonation ? DEFAULT_GIFT : 25));
   const [customAmount, setCustomAmount] = useState<string>('');
   const [isCustom, setIsCustom] = useState(false);
   // Dev only: /donate?previewThanks=1 shows the thank-you screen without paying.
@@ -247,6 +274,8 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
     message: '',
     isRecurring: false,
   });
+  // Pre-ticked; the donor can untick it. General donations only.
+  const [coverFee, setCoverFee] = useState(true);
   const [playerSearch, setPlayerSearch] = useState(honoree?.name ?? '');
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
 
@@ -255,7 +284,6 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   // whose pages the donor is on, and on youth when that is not known. Read from the context
   // directly because the form also renders outside the team provider.
   const siteTeam = useContext(TeamContext)?.currentTeam ?? null;
-  const isGeneralDonation = !eventTag || eventTag === 'general-donation';
   const [teamType, setTeamType] = useState<TeamType | null>(siteTeam ?? 'youth');
   // Set when the donor picks a player from the roster list: the gift then
   // follows that player's team and the team question is not shown.
@@ -331,6 +359,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             isAnonymous: donorInfo.isAnonymous,
             message: donorInfo.message || undefined,
           },
+          coverFee: isGeneralDonation && coverFee,
           donationType: donorInfo.isRecurring ? 'recurring' : 'one-time',
           isRecurring: donorInfo.isRecurring,
           campaignId: activeGoal?.goal_id || null,
@@ -372,6 +401,9 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
 
   const currentAmount = isCustom && customAmount ? parseFloat(customAmount) : amount;
   const displayAmount = currentAmount > 0 ? currentAmount : amount;
+  const feeApplies = isGeneralDonation && coverFee;
+  const chargeAmount = feeApplies ? totalCoveringFee(displayAmount) : displayAmount;
+  const feeAmount = chargeAmount - displayAmount;
 
   // Embedded vs modal color scheme
   const textColor = embedded ? 'text-gray-900' : 'text-white';
@@ -476,6 +508,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             {PRESET_AMOUNTS.map((preset) => (
               <button
                 key={preset}
+                aria-pressed={amount === preset && !isCustom}
                 onClick={() => handleAmountSelect(preset)}
                 className={`p-2 md:p-3 rounded-lg border-2 transition-all ${
                   amount === preset && !isCustom
@@ -488,6 +521,36 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             ))}
           </div>
 
+          {/* General gifts: a clear once/monthly choice. Events keep the plain checkbox. */}
+          {isGeneralDonation && (
+            <fieldset>
+              <legend className="sr-only">How often</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  [false, 'Give once'],
+                  [true, 'Give monthly'],
+                ] as const).map(([monthly, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={donorInfo.isRecurring === monthly}
+                    onClick={() => handleDonorInfoChange('isRecurring', monthly)}
+                    className={`p-3 rounded-lg border-2 font-semibold transition-all ${
+                      donorInfo.isRecurring === monthly ? presetActive : presetBase
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {donorInfo.isRecurring && (
+                <p className="text-yellow-400 text-sm font-semibold mt-2">
+                  A monthly gift keeps a player on the ice all season.
+                </p>
+              )}
+            </fieldset>
+          )}
+
           <div className="flex gap-2 items-center">
             <input
               type="number"
@@ -496,21 +559,26 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
               value={customAmount}
               onChange={(e) => handleCustomAmount(e.target.value)}
               placeholder="Custom amount"
+              aria-label="Custom amount"
               className={`flex-1 px-4 py-2 ${inputBg} border-2 ${inputBorder} rounded-lg ${inputText} ${inputPlaceholder} focus:outline-none ${focusBorder}`}
             />
-            <label className={`flex items-center gap-2 text-sm ${subtextColor} whitespace-nowrap`}>
-              <input
-                type="checkbox"
-                checked={donorInfo.isRecurring}
-                onChange={(e) => handleDonorInfoChange('isRecurring', e.target.checked)}
-                className={`w-5 h-5 text-yellow-400 ${checkboxBg} rounded`}
-              />
-              Monthly
-            </label>
+            {!isGeneralDonation && (
+              <label className={`flex items-center gap-2 text-sm ${subtextColor} whitespace-nowrap`}>
+                <input
+                  type="checkbox"
+                  checked={donorInfo.isRecurring}
+                  onChange={(e) => handleDonorInfoChange('isRecurring', e.target.checked)}
+                  className={`w-5 h-5 text-yellow-400 ${checkboxBg} rounded`}
+                />
+                Monthly
+              </label>
+            )}
           </div>
-          <p className={`${subtextColor} text-xs -mt-2`}>
-            One-time donations are selected by default. Choose monthly to support the team every month.
-          </p>
+          {!isGeneralDonation && (
+            <p className={`${subtextColor} text-xs -mt-2`}>
+              One-time donations are selected by default. Choose monthly to support the team every month.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -681,6 +749,26 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             </div>
           )}
 
+          {isGeneralDonation && (
+            <div className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                id={`cover-fee-${embedded ? 'embedded' : 'modal'}`}
+                checked={coverFee}
+                onChange={(e) => setCoverFee(e.target.checked)}
+                className={`w-5 h-5 mt-0.5 text-yellow-400 ${checkboxBg} rounded focus:ring-2 focus:ring-yellow-400/50 cursor-pointer`}
+              />
+              <label htmlFor={`cover-fee-${embedded ? 'embedded' : 'modal'}`} className={`${subtextColor} text-sm cursor-pointer`}>
+                Add ${feeAmount.toFixed(2)} to cover the card fee, so Wings of Steel receives the full ${displayAmount.toFixed(2)}
+                {coverFee && (
+                  <span className={`block font-semibold ${textColor}`}>
+                    You will be charged ${chargeAmount.toFixed(2)}{donorInfo.isRecurring ? ' each month' : ''}.
+                  </span>
+                )}
+              </label>
+            </div>
+          )}
+
           <button
             onClick={handleInfoNext}
             disabled={loading}
@@ -692,7 +780,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
                 Processing...
               </>
             ) : (
-              `Continue to Payment - $${displayAmount.toFixed(2)}${donorInfo.isRecurring ? '/mo' : ''}`
+              `Continue to Payment - $${chargeAmount.toFixed(2)}${donorInfo.isRecurring ? '/mo' : ''}`
             )}
           </button>
           <p className={`text-center ${embedded ? 'text-gray-500' : 'text-gray-500'} text-xs mt-2 flex items-center justify-center gap-1`}>
@@ -724,6 +812,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
           <PaymentForm
             donorInfo={donorInfo}
             displayAmount={displayAmount}
+            chargeAmount={chargeAmount}
             loading={loading}
             setLoading={setLoading}
             error={error}
