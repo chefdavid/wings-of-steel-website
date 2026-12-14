@@ -19,7 +19,15 @@ const money = (amount) =>
 
 export function finishLink(donation, site = 'https://wingsofsteel.org') {
   const params = new URLSearchParams();
-  if (Number(donation.amount) > 0) params.set('amount', String(Math.round(Number(donation.amount))));
+  if (Number(donation.amount) > 0) {
+    // The stored amount may include the "cover the card fee" top-up (2.9% + 30c,
+    // see create-donation-payment.js). The form adds it again, so link the gift
+    // itself when the amount undoes cleanly to a whole dollar.
+    const total = Number(donation.amount);
+    const gift = total * (1 - 0.029) - 0.3;
+    const whole = Math.round(gift);
+    params.set('amount', String(whole > 0 && Math.abs(gift - whole) < 0.02 ? whole : Math.round(total)));
+  }
   if (donation.player_name) params.set('honor', donation.player_name);
   if (donation.team_type) params.set('team', donation.team_type);
   const query = params.toString();
