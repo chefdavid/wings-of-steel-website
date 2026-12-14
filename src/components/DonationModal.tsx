@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { FaHeart } from 'react-icons/fa';
 import DonationProgressBar from './DonationProgressBar';
 import DonationFormComponent from './DonationForm';
+import type { DonationHonoree } from '../contexts/DonationModalContext';
 
 interface DonationModalProps {
   isOpen: boolean;
@@ -11,9 +12,10 @@ interface DonationModalProps {
   onSuccess?: () => void;
   initialAmount?: number;
   eventTag?: string;
+  honoree?: DonationHonoree;
 }
 
-const DonationModal = ({ isOpen, onClose, onSuccess, initialAmount, eventTag }: DonationModalProps) => {
+const DonationModal = ({ isOpen, onClose, onSuccess, initialAmount, eventTag, honoree }: DonationModalProps) => {
   const handleSuccess = () => {
     onSuccess?.();
     setTimeout(() => {
@@ -104,6 +106,7 @@ const DonationModal = ({ isOpen, onClose, onSuccess, initialAmount, eventTag }: 
                 onSuccess={handleSuccess}
                 initialAmount={initialAmount}
                 eventTag={eventTag}
+                honoree={honoree}
                 embedded={false}
               />
             </div>

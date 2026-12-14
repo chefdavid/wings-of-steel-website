@@ -6,6 +6,7 @@ import { useDonationGoals } from '../hooks/useDonationGoals';
 import { useTeamRoster } from '../hooks/useTeamRoster';
 import { TeamContext } from '../contexts/URLTeamContext';
 import type { TeamType } from '../types/team';
+import type { DonationHonoree } from '../contexts/DonationModalContext';
 import DonationProgressBar from './DonationProgressBar';
 import { Loader, CreditCard, CheckCircle, Lock } from 'lucide-react';
 
@@ -25,6 +26,8 @@ interface DonationFormProps {
   initialAmount?: number;
   eventTag?: string;
   embedded?: boolean;
+  /** Opened from a roster card: the gift starts in honor of this person. */
+  honoree?: DonationHonoree;
 }
 
 const PRESET_AMOUNTS = [5, 10, 25, 50, 100];
@@ -190,7 +193,7 @@ function PaymentForm({
   );
 }
 
-function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: DonationFormProps & { stripePromise?: any }) {
+function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honoree }: DonationFormProps & { stripePromise?: any }) {
   const { activeGoal } = useDonationGoals();
 
   // Try to get players, but don't fail if URLTeamProvider is not available
@@ -232,12 +235,12 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
     email: '',
     phone: '',
     companyName: '',
-    playerName: '',
+    playerName: honoree?.name ?? '',
     isAnonymous: false,
     message: '',
     isRecurring: false,
   });
-  const [playerSearch, setPlayerSearch] = useState('');
+  const [playerSearch, setPlayerSearch] = useState(honoree?.name ?? '');
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
 
   // Which team a plain donation is for. Asked only on general donations: an
@@ -249,7 +252,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
   const [teamType, setTeamType] = useState<TeamType | null>(siteTeam ?? 'youth');
   // Set when the donor picks a player from the roster list: the gift then
   // follows that player's team and the team question is not shown.
-  const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(null);
+  const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(honoree?.team ?? null);
   const giftTeam: TeamType | null = isGeneralDonation ? rosterPlayerTeam ?? teamType : null;
 
   // Filter players based on search
@@ -721,13 +724,14 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
 }
 
 // Main export - self-contained with Stripe provider
-const DonationFormComponent = ({ onSuccess, initialAmount, eventTag, embedded }: DonationFormProps) => {
+const DonationFormComponent = ({ onSuccess, initialAmount, eventTag, embedded, honoree }: DonationFormProps) => {
   return (
     <DonationFormInner
       onSuccess={onSuccess}
       initialAmount={initialAmount}
       eventTag={eventTag}
       embedded={embedded}
+      honoree={honoree}
     />
   );
 };

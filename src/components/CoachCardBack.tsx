@@ -69,7 +69,7 @@ const CoachCardBack = ({ coach }: { coach: CoachWithTeams }) => {
 
       <div className="pb-foot">
         <span className="pb-script">No child pays to play</span>
-        <span className="pb-more">Full profile &rsaquo;</span>
+        <span className="pb-more">Profile &amp; donate &rsaquo;</span>
       </div>
     </div>
   );
