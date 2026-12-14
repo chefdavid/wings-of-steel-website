@@ -50,7 +50,9 @@ export const handler = async (event, context) => {
       ticketCount = null,
       ticketAmount = null,
       donationAmount = null,
-      teamType = null
+      teamType = null,
+      existingDonationId = null,
+      existingPaymentIntentId = null
     } = JSON.parse(event.body);
 
     // Which team the gift is for. Only 'youth' or 'adult' is kept; anything
@@ -177,15 +179,7 @@ export const handler = async (event, context) => {
         description = giftLabel;
       }
 
-      // Create one-time payment intent
-      paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(amount * 100), // Convert to cents
-        currency: 'usd',
-        automatic_payment_methods: {
-          enabled: true,
-        },
-        description,
-        metadata: {
+      const intentMetadata = {
           donation_type: 'one-time',
           donor_name: donorInfo.name,
           donor_email: donorInfo.email,
@@ -202,7 +196,86 @@ export const handler = async (event, context) => {
           ticket_count: ticketCount != null ? String(ticketCount) : '',
           ticket_amount: ticketAmount != null ? String(ticketAmount) : '',
           addon_donation: donationAmount != null ? String(donationAmount) : ''
+      };
+
+      // The donor pressed Back and then Continue again: reuse the open payment
+      // instead of leaving an "Incomplete" intent and an abandoned row behind.
+      // The ids come from the browser, so trust them only if the row and the
+      // intent agree with each other. Any doubt falls through to a fresh create.
+      if (existingDonationId && existingPaymentIntentId) {
+        try {
+          const { data: existing } = await supabase
+            .from('donations')
+            .select('id, stripe_payment_intent_id, payment_status, donation_type')
+            .eq('id', existingDonationId)
+            .maybeSingle();
+
+          if (
+            existing &&
+            existing.stripe_payment_intent_id === existingPaymentIntentId &&
+            existing.donation_type === 'one-time' &&
+            ['pending', 'failed', 'canceled'].includes(existing.payment_status)
+          ) {
+            const open = await stripe.paymentIntents.retrieve(existingPaymentIntentId);
+            if (['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(open.status)) {
+              const reused = await stripe.paymentIntents.update(open.id, {
+                amount: Math.round(amount * 100),
+                description,
+                metadata: intentMetadata,
+                receipt_email: donorInfo.email,
+              });
+
+              const { error: updateError } = await supabase
+                .from('donations')
+                .update({
+                  donor_name: donorInfo.name,
+                  donor_email: donorInfo.email,
+                  donor_phone: donorInfo.phone || null,
+                  company_name: donorInfo.companyName || null,
+                  amount: amount,
+                  player_name: donorInfo.playerName || null,
+                  is_anonymous: donorInfo.isAnonymous || false,
+                  message: donorInfo.message || null,
+                  team_type: team,
+                  payment_status: 'pending',
+                  campaign_id: campaignId || null,
+                  event_tag: eventTag || null,
+                  ticket_count: ticketCount ?? null,
+                  ticket_amount: ticketAmount ?? null,
+                  addon_donation: donationAmount ?? null
+                })
+                .eq('id', existing.id);
+
+              if (updateError) throw updateError;
+
+              console.log('Payment intent reused:', reused.id);
+              return {
+                statusCode: 200,
+                headers,
+                body: JSON.stringify({
+                  clientSecret: reused.client_secret,
+                  donationId: existing.id,
+                  paymentIntentId: reused.id,
+                  subscriptionId: null,
+                  customerId: null
+                }),
+              };
+            }
+          }
+        } catch (reuseError) {
+          console.error('Could not reuse open payment, creating a new one:', reuseError.message);
+        }
+      }
+
+      // Create one-time payment intent
+      paymentIntent = await stripe.paymentIntents.create({
+        amount: Math.round(amount * 100), // Convert to cents
+        currency: 'usd',
+        automatic_payment_methods: {
+          enabled: true,
         },
+        description,
+        metadata: intentMetadata,
         receipt_email: donorInfo.email,
       });
     }
@@ -281,6 +354,7 @@ export const handler = async (event, context) => {
       body: JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         donationId: donation.id,
+        paymentIntentId: paymentIntent.id,
         subscriptionId: subscription ? subscription.id : null,
         customerId: customer ? customer.id : null
       }),

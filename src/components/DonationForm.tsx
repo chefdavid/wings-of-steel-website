@@ -234,6 +234,9 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   const [error, setError] = useState('');
   const [step, setStep] = useState<'info' | 'payment'>('info');
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  // The open one-time payment from the first Continue, sent back on the next
+  // one so the server updates it instead of creating a second.
+  const [openPayment, setOpenPayment] = useState<{ donationId: string; paymentIntentId: string } | null>(null);
   const [donorInfo, setDonorInfo] = useState<DonorInfo>({
     name: '',
     email: '',
@@ -333,6 +336,9 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
           campaignId: activeGoal?.goal_id || null,
           eventTag: eventTag || null,
           teamType: giftTeam,
+          ...(!donorInfo.isRecurring && openPayment
+            ? { existingDonationId: openPayment.donationId, existingPaymentIntentId: openPayment.paymentIntentId }
+            : {}),
         }),
       });
 
@@ -343,6 +349,12 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
       }
 
       setClientSecret(data.clientSecret);
+      // Monthly gifts are never reused; a monthly attempt also drops any one-time one.
+      setOpenPayment(
+        !donorInfo.isRecurring && data.donationId && data.paymentIntentId
+          ? { donationId: data.donationId, paymentIntentId: data.paymentIntentId }
+          : null
+      );
       setStep('payment');
     } catch (err: any) {
       console.error('Error creating payment intent:', err);
@@ -353,6 +365,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   };
 
   const handleSuccess = () => {
+    setOpenPayment(null);
     setSuccess(true);
     onSuccess?.();
   };
