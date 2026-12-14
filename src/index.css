@@ -322,19 +322,19 @@ body {
   display: flex;
   align-items: center;
   gap: 1.2cqw;
-  padding: 1cqw 2.6cqw 1cqw 2cqw;
+  padding: 1.2cqw 3cqw 1.2cqw 2.4cqw;
   background: var(--pc-cream);
   border: 0.8cqw solid var(--pc-ink);
   border-radius: 99cqw;
   font-family: 'Bebas Neue', 'Bebas Neue Fallback', 'Arial Narrow', sans-serif;
-  font-size: 7cqw;
+  font-size: 9cqw;
   line-height: 1;
   color: var(--pc-ink);
 }
 
 .pc-fans svg {
-  width: 5.4cqw;
-  height: 5.4cqw;
+  width: 7cqw;
+  height: 7cqw;
   fill: #c8102e;
 }
 

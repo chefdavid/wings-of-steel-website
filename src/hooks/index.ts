@@ -6,4 +6,4 @@ export { useGameHighlights } from './useGameHighlights';
 export { useCurrentSeason } from './useCurrentSeason';
 export { useTournaments } from './useTournaments';
 export { usePressStories } from './usePressStories';
-export { useSupporters, supportersLine } from './useSupporters';
+export { useSupporters, supporterAsk } from './useSupporters';

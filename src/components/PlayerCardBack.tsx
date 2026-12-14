@@ -27,9 +27,11 @@ interface PlayerCardBackProps {
   player: PlayerWithTeams;
   /** Every season row for this player, any order. Empty when no games are entered. */
   seasons: PlayerSeasonTotals[];
+  /** People who have given in this player's honor. */
+  supporters?: number;
 }
 
-const PlayerCardBack = ({ player, seasons }: PlayerCardBackProps) => {
+const PlayerCardBack = ({ player, seasons, supporters = 0 }: PlayerCardBackProps) => {
   const fullName = `${player.first_name} ${player.last_name}`.trim();
   const hasNumber = !!player.jersey_number && player.jersey_number !== 0;
   const isGoalie = seasons.length ? seasons.some((s) => s.is_goalie) : player.position === 'Goalie';
@@ -130,7 +132,7 @@ const PlayerCardBack = ({ player, seasons }: PlayerCardBackProps) => {
 
       <div className="pb-foot">
         <span className="pb-script">No child pays to play</span>
-        <span className="pb-more">Profile &amp; donate &rsaquo;</span>
+        <span className="pb-more">{supporters ? `Be supporter #${supporters + 1}` : 'Profile & donate'} &rsaquo;</span>
       </div>
     </div>
   );

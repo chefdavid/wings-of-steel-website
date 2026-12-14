@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
-import { useTeamRoster, useSupporters, supportersLine } from '../hooks';
+import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
 import { useDonationModal } from '../contexts/DonationModalContext';
 import { getYearsWithTeamDisplay } from '../utils/dateUtils';
@@ -170,6 +170,7 @@ const Team = () => {
                       screen readers read the roster twice. */}
                   <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
                     <PlayerCardBack
+                      supporters={supporters.players[player.id]?.count}
                       player={player}
                       seasons={seasonTotals.filter((t) => t.player_id === player.id)}
                     />
@@ -248,7 +249,7 @@ const Team = () => {
                     {/* aria-hidden for the same reason as the player cards:
                         no double announcement. */}
                     <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
-                      <CoachCardBack coach={coach} />
+                      <CoachCardBack coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
                   </div>
                 </motion.div>
@@ -300,6 +301,7 @@ const Team = () => {
               className="player-card relative w-full max-w-[21rem] aspect-[5/7] rounded-card shadow-card overflow-hidden"
             >
               <PlayerCardBack
+                supporters={supporters.players[zoomedPlayer.id]?.count}
                 player={zoomedPlayer}
                 seasons={seasonTotals.filter((t) => t.player_id === zoomedPlayer.id)}
               />
@@ -316,7 +318,7 @@ const Team = () => {
                 }}
               >
                 <FaHeart aria-hidden="true" />
-                Donate
+                {supporterAsk(zoomedPlayer.first_name, supporters.players[zoomedPlayer.id]).short}
               </button>
               <button
                 type="button"
@@ -361,7 +363,7 @@ const Team = () => {
               transition={{ duration: 0.3 }}
               className="player-card relative w-full max-w-[21rem] aspect-[5/7] rounded-card shadow-card overflow-hidden"
             >
-              <CoachCardBack coach={zoomedCoach} />
+              <CoachCardBack coach={zoomedCoach} supporters={zoomedCoach.id ? supporters.coaches[zoomedCoach.id]?.count : 0} />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
               <button
@@ -375,7 +377,7 @@ const Team = () => {
                 }}
               >
                 <FaHeart aria-hidden="true" />
-                Donate
+                {supporterAsk(zoomedCoach.first_name, zoomedCoach.id ? supporters.coaches[zoomedCoach.id] : undefined).short}
               </button>
               <button
                 type="button"
@@ -466,9 +468,18 @@ const Team = () => {
                         <FaHeart aria-hidden="true" />
                         Donate in honor of {selectedPlayer.first_name}
                       </button>
-                      <p className="mt-3 text-sm opacity-90">
-                        {supportersLine(selectedPlayer.first_name, supporters.players[selectedPlayer.id])}
-                      </p>
+                      {(() => {
+                        const ask = supporterAsk(selectedPlayer.first_name, supporters.players[selectedPlayer.id]);
+                        return (
+                          <div className="mt-4">
+                            <p className="text-lg md:text-xl font-semibold leading-snug">
+                              {ask.lead}{' '}
+                              {ask.ask && <span className="text-yellow-300">{ask.ask}</span>}
+                            </p>
+                            {ask.thanks && <p className="mt-1 text-sm opacity-90">{ask.thanks}</p>}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -567,9 +578,18 @@ const Team = () => {
                         <FaHeart aria-hidden="true" />
                         Donate in honor of {selectedCoach.first_name}
                       </button>
-                      <p className="mt-3 text-sm opacity-90">
-                        {supportersLine(`Coach ${selectedCoach.first_name}`, selectedCoach.id ? supporters.coaches[selectedCoach.id] : undefined)}
-                      </p>
+                      {(() => {
+                        const ask = supporterAsk(`Coach ${selectedCoach.first_name}`, selectedCoach.id ? supporters.coaches[selectedCoach.id] : undefined);
+                        return (
+                          <div className="mt-4">
+                            <p className="text-lg md:text-xl font-semibold leading-snug">
+                              {ask.lead}{' '}
+                              {ask.ask && <span className="text-yellow-300">{ask.ask}</span>}
+                            </p>
+                            {ask.thanks && <p className="mt-1 text-sm opacity-90">{ask.thanks}</p>}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
