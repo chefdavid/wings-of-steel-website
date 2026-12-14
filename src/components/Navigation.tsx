@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaBars, FaTimes, FaChevronDown, FaFacebook } from 'react-icons/fa';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEventVisibility } from '../hooks/useEventVisibility';
-import ThemeToggle from './ThemeToggle';
 import { SEASON_LABEL } from '../data/schedule-2026-2027';
 
 const Navigation = () => {
@@ -378,7 +377,6 @@ const Navigation = () => {
                 >
                   <FaFacebook className="text-2xl" />
                 </a>
-                <ThemeToggle />
                 {/* Shop button temporarily hidden while store is disabled */}
               </div>
             </div>
