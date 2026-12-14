@@ -78,7 +78,7 @@ const displayName = (donorName) => {
 const person = (kind) => (row) => {
   const first = row.first_name || row.name?.split(' ')[0] || '';
   const last = row.last_name || row.name?.split(' ').slice(1).join(' ') || '';
-  return { kind, id: row.id, first: norm(first), full: norm(`${first} ${last}`) };
+  return { kind, id: row.id, firstName: first.slice(0, 30), first: norm(first), full: norm(`${first} ${last}`) };
 };
 
 export const handler = async (event) => {
@@ -134,6 +134,18 @@ export const handler = async (event) => {
       const [kind, id] = key.split(':');
       const names = [...donors.values()].filter(Boolean).slice(0, MAX_NAMES);
       out[kind][id] = { count: donors.size, names };
+    }
+
+    // ?name=<text>: the donate page knows only a typed name, so resolve it with
+    // the same match() the donations use. Same data as above, nothing new.
+    const lookup = event.queryStringParameters?.name;
+    if (lookup !== undefined) {
+      const who = match(String(lookup).slice(0, 80), players, coaches);
+      const found = who && (out[who.kind][who.id] || { count: 0, names: [] });
+      const result = who
+        ? { kind: who.kind, id: who.id, firstName: who.firstName, count: found.count, names: found.names }
+        : null;
+      return { statusCode: 200, headers, body: JSON.stringify({ match: result }) };
     }
     return { statusCode: 200, headers, body: JSON.stringify(out) };
   } catch (error) {
