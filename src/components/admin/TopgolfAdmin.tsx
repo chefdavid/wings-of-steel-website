@@ -63,6 +63,8 @@ const TopgolfAdmin = () => {
     ticketRevenue: 0,
     donationRevenue: 0,
     donorCount: 0,
+    unfinishedCount: 0,
+    unfinishedAmount: 0,
   });
 
   const activeEvent =
@@ -107,8 +109,11 @@ const TopgolfAdmin = () => {
 
   const calculateStats = (data: TopgolfRegistration[], price: number) => {
     const stats = data.reduce((acc, reg) => {
-      // Count all registrations except failed/canceled
-      if (reg.payment_status !== 'failed' && reg.payment_status !== 'canceled') {
+      // Only paid rows count as money in; pending ones are reported separately.
+      if (reg.payment_status === 'pending') {
+        acc.unfinishedCount++;
+        acc.unfinishedAmount += reg.amount;
+      } else if (reg.payment_status === 'succeeded') {
         acc.totalRegistrations++;
         acc.totalRevenue += reg.amount;
 
@@ -135,6 +140,8 @@ const TopgolfAdmin = () => {
       ticketRevenue: 0,
       donationRevenue: 0,
       donorCount: 0,
+      unfinishedCount: 0,
+      unfinishedAmount: 0,
     });
 
     setStats(stats);
@@ -173,8 +180,7 @@ const TopgolfAdmin = () => {
 
     setDeleting(true);
     try {
-      console.log('Attempting to delete registration:', id);
-      const { error, count } = await supabase
+      const { error } = await supabase
         .from('donations')
         .delete()
         .eq('id', id)
@@ -185,7 +191,6 @@ const TopgolfAdmin = () => {
         throw error;
       }
 
-      console.log('Delete successful, rows affected:', count);
       setSelectedRegistration(null);
       await fetchRegistrations();
       alert('Registration deleted successfully');
@@ -296,8 +301,13 @@ const TopgolfAdmin = () => {
           <div className="bg-white rounded-lg shadow p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-gray-500 text-sm">Registrations</p>
+                <p className="text-gray-500 text-sm">Registrations (paid)</p>
                 <p className="text-2xl font-bold text-dark-steel">{stats.totalRegistrations}</p>
+                {stats.unfinishedCount > 0 && (
+                  <p className="text-orange-700 text-xs mt-1">
+                    {stats.unfinishedCount} not finished, {formatCurrency(stats.unfinishedAmount)} (not counted)
+                  </p>
+                )}
               </div>
               <div className="bg-blue-100 p-3 rounded-full">
                 <CheckCircle className="text-blue-600" size={24} />
@@ -308,7 +318,7 @@ const TopgolfAdmin = () => {
           <div className="bg-white rounded-lg shadow p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-gray-500 text-sm">Total Players</p>
+                <p className="text-gray-500 text-sm">Total Players (paid)</p>
                 <p className="text-2xl font-bold text-dark-steel">{stats.totalPlayers}</p>
               </div>
               <div className="bg-indigo-100 p-3 rounded-full">
@@ -320,7 +330,7 @@ const TopgolfAdmin = () => {
           <div className="bg-white rounded-lg shadow p-4">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-gray-500 text-sm">Total Revenue</p>
+                <p className="text-gray-500 text-sm">Total Revenue (paid)</p>
                 <p className="text-2xl font-bold text-dark-steel">{formatCurrency(stats.totalRevenue)}</p>
                 <p className="text-gray-600 text-xs mt-1">
                   {formatCurrency(stats.ticketRevenue)} tickets
