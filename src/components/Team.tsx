@@ -1,8 +1,9 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
-import { FaTimes, FaHockeyPuck, FaBirthdayCake } from 'react-icons/fa';
+import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
 import { useTeamRoster } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
+import { useDonationModal } from '../contexts/DonationModalContext';
 import { getYearsWithTeamDisplay } from '../utils/dateUtils';
 import { getTeamCoaches } from '../utils/teamQueries';
 import { getAvatarUrl } from '../utils/avatar';
@@ -21,6 +22,8 @@ const Team = () => {
   const [coachesLoading, setCoachesLoading] = useState(true);
   const { players, loading, error, refetch } = useTeamRoster();
   const { currentTeam, teamConfig } = useTeam();
+  // A card can open the donation form with its player or coach already named.
+  const { openModal: openDonation } = useDonationModal();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
 
@@ -298,7 +301,20 @@ const Team = () => {
                 seasons={seasonTotals.filter((t) => t.player_id === zoomedPlayer.id)}
               />
             </motion.div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const honoree = { name: `${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim(), team: currentTeam };
+                  setZoomedPlayer(null);
+                  openDonation(undefined, undefined, honoree);
+                }}
+              >
+                <FaHeart aria-hidden="true" />
+                Donate
+              </button>
               <button
                 type="button"
                 className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
@@ -344,7 +360,20 @@ const Team = () => {
             >
               <CoachCardBack coach={zoomedCoach} />
             </motion.div>
-            <div className="flex gap-3">
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const honoree = { name: `Coach ${zoomedCoach.first_name} ${zoomedCoach.last_name}`.trim(), team: currentTeam };
+                  setZoomedCoach(null);
+                  openDonation(undefined, undefined, honoree);
+                }}
+              >
+                <FaHeart aria-hidden="true" />
+                Donate
+              </button>
               <button
                 type="button"
                 className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
@@ -384,7 +413,7 @@ const Team = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="bg-white rounded-2xl max-w-2xl w-full my-4"
+              className="bg-white text-gray-900 rounded-2xl max-w-2xl w-full my-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative">
@@ -422,6 +451,18 @@ const Team = () => {
                           ))}
                         </div>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const honoree = { name: `${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), team: currentTeam };
+                          setSelectedPlayer(null);
+                          openDonation(undefined, undefined, honoree);
+                        }}
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <FaHeart aria-hidden="true" />
+                        Donate in honor of {selectedPlayer.first_name}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -483,7 +524,7 @@ const Team = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="bg-white rounded-2xl max-w-2xl w-full my-4"
+              className="bg-white text-gray-900 rounded-2xl max-w-2xl w-full my-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative">
@@ -508,6 +549,18 @@ const Team = () => {
                           {selectedCoach.role}
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const honoree = { name: `Coach ${selectedCoach.first_name} ${selectedCoach.last_name}`.trim(), team: currentTeam };
+                          setSelectedCoach(null);
+                          openDonation(undefined, undefined, honoree);
+                        }}
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <FaHeart aria-hidden="true" />
+                        Donate in honor of {selectedCoach.first_name}
+                      </button>
                     </div>
                   </div>
                 </div>

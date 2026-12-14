@@ -42,7 +42,7 @@ const NotFound = lazy(() => import('./pages/NotFound'))
 // const FeedbackAdmin = lazy(() => import('./components/FeedbackAdmin'))
 
 function GlobalDonationModal() {
-  const { isOpen, initialAmount, eventTag, closeModal } = useDonationModal()
+  const { isOpen, initialAmount, eventTag, honoree, closeModal } = useDonationModal()
   if (!isOpen) return null
   return (
     <Suspense fallback={null}>
@@ -52,6 +52,7 @@ function GlobalDonationModal() {
         onSuccess={closeModal}
         initialAmount={initialAmount}
         eventTag={eventTag}
+        honoree={honoree}
       />
     </Suspense>
   )
