@@ -2,7 +2,9 @@
 // (donation-webhook.js) and by confirm-payment-status.js, which the donor's
 // browser calls right after paying, so the emails do not depend on the webhook
 // endpoint being switched on in Stripe.
-import fetch from 'node-fetch';
+// Uses Node's built-in fetch. Importing node-fetch here crashed the function
+// at load on Netlify (fetch-blob: "Class extends value"), which is also why
+// the old webhook was failing.
 
 // Admin email addresses for notifications
 const ADMIN_EMAILS = [
