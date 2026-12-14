@@ -1,9 +1,11 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { motion } from 'framer-motion';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { stripeService } from '../services/stripe';
 import { useDonationGoals } from '../hooks/useDonationGoals';
 import { useTeamRoster } from '../hooks/useTeamRoster';
+import { TeamContext } from '../contexts/URLTeamContext';
+import type { TeamType } from '../types/team';
 import DonationProgressBar from './DonationProgressBar';
 import { Loader, CreditCard, CheckCircle, Lock } from 'lucide-react';
 
@@ -38,7 +40,9 @@ function PaymentForm({
   setStep,
   onSuccess,
   embedded,
+  giftTeam,
 }: {
+  giftTeam: TeamType | null;
   donorInfo: DonorInfo;
   displayAmount: number;
   loading: boolean;
@@ -133,6 +137,11 @@ function PaymentForm({
         {donorInfo.isRecurring && (
           <div className={`text-xs ${subtextColor} mt-1`}>
             This will be charged monthly. You can cancel anytime.
+          </div>
+        )}
+        {giftTeam && (
+          <div className={`text-xs ${subtextColor} mt-1`}>
+            For the {giftTeam === 'adult' ? 'Adult Team' : 'Youth Team'}
           </div>
         )}
         {donorInfo.playerName && (
@@ -231,6 +240,18 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
   const [playerSearch, setPlayerSearch] = useState('');
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
 
+  // Which team a plain donation is for. Asked only on general donations: an
+  // event checkout already says what the money is for. It starts on the team
+  // whose pages the donor is on, and on youth when that is not known. Read from the context
+  // directly because the form also renders outside the team provider.
+  const siteTeam = useContext(TeamContext)?.currentTeam ?? null;
+  const isGeneralDonation = !eventTag || eventTag === 'general-donation';
+  const [teamType, setTeamType] = useState<TeamType | null>(siteTeam ?? 'youth');
+  // Set when the donor picks a player from the roster list: the gift then
+  // follows that player's team and the team question is not shown.
+  const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(null);
+  const giftTeam: TeamType | null = isGeneralDonation ? rosterPlayerTeam ?? teamType : null;
+
   // Filter players based on search
   const filteredPlayers = players.filter(player => {
     if (!playerSearch) return true;
@@ -276,6 +297,11 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
       return;
     }
 
+    if (isGeneralDonation && !giftTeam) {
+      setError('Please choose the youth team or the adult team for your gift');
+      return;
+    }
+
     setError('');
     setLoading(true);
 
@@ -299,6 +325,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
           isRecurring: donorInfo.isRecurring,
           campaignId: activeGoal?.goal_id || null,
           eventTag: eventTag || null,
+          teamType: giftTeam,
         }),
       });
 
@@ -530,6 +557,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
                 onChange={(e) => {
                   setPlayerSearch(e.target.value);
                   handleDonorInfoChange('playerName', e.target.value);
+                  setRosterPlayerTeam(null);
                   setShowPlayerDropdown(true);
                 }}
                 onFocus={() => setShowPlayerDropdown(true)}
@@ -548,6 +576,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
                         onClick={() => {
                           handleDonorInfoChange('playerName', fullName);
                           setPlayerSearch(fullName);
+                          setRosterPlayerTeam(siteTeam);
                           setShowPlayerDropdown(false);
                         }}
                         className={`w-full text-left px-4 py-2 ${dropdownHover} ${dropdownText} text-sm border-b ${dropdownDivider} last:border-0 transition-colors`}
@@ -565,6 +594,33 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
               </p>
             )}
           </div>
+
+          {/* Team choice: shown for a plain gift that is not tied to a roster player. */}
+          {isGeneralDonation && !rosterPlayerTeam && (
+            <fieldset>
+              <legend className={`block text-sm font-medium ${subtextColor} mb-2`}>
+                Which team is your gift for? <span className="text-yellow-400">*</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['youth', 'Youth Team'],
+                  ['adult', 'Adult Team'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={teamType === value}
+                    onClick={() => setTeamType(value)}
+                    className={`p-3 rounded-lg border-2 font-semibold transition-all ${
+                      teamType === value ? presetActive : presetBase
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <div>
             <label className={`block text-sm font-medium ${subtextColor} mb-2`}>
@@ -648,6 +704,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             setStep={setStep}
             onSuccess={handleSuccess}
             embedded={embedded}
+            giftTeam={giftTeam}
           />
         </Elements>
       )}

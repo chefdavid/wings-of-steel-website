@@ -49,8 +49,17 @@ export const handler = async (event, context) => {
       golfRegistrationId = null,
       ticketCount = null,
       ticketAmount = null,
-      donationAmount = null
+      donationAmount = null,
+      teamType = null
     } = JSON.parse(event.body);
+
+    // Which team the gift is for. Only 'youth' or 'adult' is kept; anything
+    // else from the browser is dropped rather than written to Stripe.
+    const team = teamType === 'youth' || teamType === 'adult' ? teamType : null;
+    const teamLabel = team === 'youth' ? 'Youth Team' : team === 'adult' ? 'Adult Team' : '';
+    const giftLabel =
+      `Donation to Wings of Steel${teamLabel ? ` - ${teamLabel}` : ''}` +
+      `${donorInfo && donorInfo.playerName ? ` - In honor of ${donorInfo.playerName}` : ''}`;
 
     // Validate required fields
     if (!amount || amount <= 0) {
@@ -126,11 +135,24 @@ export const handler = async (event, context) => {
           player_name: donorInfo.playerName || '',
           campaign_id: campaignId || '',
           event_tag: eventTag || '',
+          team_type: team || '',
           is_anonymous: donorInfo.isAnonymous ? 'true' : 'false'
         }
       });
 
       paymentIntent = subscription.latest_invoice.payment_intent;
+
+      // Stripe labels a subscription's first payment "Subscription creation".
+      // Name it, so the dashboard and payout report say what it is and which
+      // team it is for. Description only: the webhook treats a payment intent
+      // with donation_type metadata as a one-time gift.
+      try {
+        await stripe.paymentIntents.update(paymentIntent.id, {
+          description: `Monthly ${giftLabel}`,
+        });
+      } catch (labelError) {
+        console.error('Could not label the monthly donation payment:', labelError.message);
+      }
     } else {
       // Determine the description based on eventTag.
       // Keep the event name in the description -- it is what shows on the Stripe
@@ -152,7 +174,7 @@ export const handler = async (event, context) => {
       } else if (eventTag === 'hockey-for-a-cause') {
         description = `Hockey for a Cause - Entry Donation - Wings of Steel`;
       } else {
-        description = `Donation to Wings of Steel${donorInfo.playerName ? ` - In honor of ${donorInfo.playerName}` : ''}`;
+        description = giftLabel;
       }
 
       // Create one-time payment intent
@@ -173,6 +195,7 @@ export const handler = async (event, context) => {
           message: donorInfo.message || '',
           campaign_id: campaignId || '',
           event_tag: eventTag || '',
+          team_type: team || '',
           item_name: itemName || '',
           is_anonymous: donorInfo.isAnonymous ? 'true' : 'false',
           golf_registration_id: golfRegistrationId || '',
@@ -206,6 +229,8 @@ export const handler = async (event, context) => {
       ticket_amount: ticketAmount ?? null,
       addon_donation: donationAmount ?? null
     };
+    // Set only when known, so event checkouts that do not ask are unchanged.
+    if (team) donationData.team_type = team;
 
     const { data: donation, error: insertError } = await supabase
       .from('donations')

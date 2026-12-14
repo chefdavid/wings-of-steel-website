@@ -10,6 +10,8 @@ import type { PlayerWithTeams, CoachWithTeams } from '../types/database';
 import PlayerStatsSection from './PlayerStatsSection';
 import PlayerCardFront from './PlayerCardFront';
 import PlayerCardBack from './PlayerCardBack';
+import CoachCardFront from './CoachCardFront';
+import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
 
 const Team = () => {
@@ -17,29 +19,10 @@ const Team = () => {
   const [selectedCoach, setSelectedCoach] = useState<CoachWithTeams | null>(null);
   const [coaches, setCoaches] = useState<CoachWithTeams[]>([]);
   const [coachesLoading, setCoachesLoading] = useState(true);
-  const [flippedCard, setFlippedCard] = useState<string | null>(null);
   const { players, loading, error, refetch } = useTeamRoster();
   const { currentTeam, teamConfig } = useTeam();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
-
-  // Handle card tap on mobile: first tap flips, second tap opens modal
-  const handleCardClick = useCallback((id: string, openModal: () => void) => {
-    const isTouchDevice = window.matchMedia('(hover: none)').matches;
-    if (isTouchDevice) {
-      if (flippedCard === id) {
-        // Second tap — open the modal
-        setFlippedCard(null);
-        openModal();
-      } else {
-        // First tap — flip the card
-        setFlippedCard(id);
-      }
-    } else {
-      // Desktop — click always opens modal (hover handles flip)
-      openModal();
-    }
-  }, [flippedCard]);
 
   // Player cards on a phone are about 165px wide, which puts the stat table on
   // the back at 6px type. So on touch devices a tap does not flip the small
@@ -51,6 +34,16 @@ const Team = () => {
       setZoomedPlayer(player);
     } else {
       setSelectedPlayer(player);
+    }
+  }, []);
+
+  // Coach cards are the same card, so they behave the same way.
+  const [zoomedCoach, setZoomedCoach] = useState<CoachWithTeams | null>(null);
+  const handleCoachClick = useCallback((coach: CoachWithTeams) => {
+    if (window.matchMedia('(hover: none)').matches) {
+      setZoomedCoach(coach);
+    } else {
+      setSelectedCoach(coach);
     }
   }, []);
 
@@ -148,7 +141,7 @@ const Team = () => {
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${player.first_name} ${player.last_name}'s full profile`}
-                  className={`flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent ${flippedCard === `player-${player.id}` ? 'flipped' : ''}`}
+                  className={`flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent`}
                   onClick={() => handlePlayerClick(player)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -220,10 +213,11 @@ const Team = () => {
             <h3 className="text-2xl md:text-3xl font-bold text-center text-ink mb-4 md:mb-8">
               Our Coaching Staff
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+            {/* Same trading card as the players, at about the same size. */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6 lg:gap-8 max-w-4xl mx-auto">
               {coaches.map((coach, index) => (
                 <motion.div
-                  key={index}
+                  key={coach.id ?? index}
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5, delay: index * 0.1 }}
@@ -231,8 +225,8 @@ const Team = () => {
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${coach.first_name} ${coach.last_name}'s full profile`}
-                  className={`flip-card h-56 sm:h-64 md:h-72 lg:h-80 w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent ${flippedCard === `coach-${coach.id}` ? 'flipped' : ''}`}
-                  onClick={() => handleCardClick(`coach-${coach.id}`, () => setSelectedCoach(coach))}
+                  className="flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent"
+                  onClick={() => handleCoachClick(coach)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -241,38 +235,14 @@ const Team = () => {
                   }}
                 >
                   <div className="flip-card-inner">
-                    {/* Front — Photo trading card */}
-                    <div className="flip-card-front rounded-card shadow-card overflow-hidden relative ring-1 ring-subtle">
-                      <img
-                        src={getAvatarUrl(coach.image_url, coach.first_name, coach.last_name, '#2C3E50', 320)}
-                        alt={`${coach.first_name} ${coach.last_name}`}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-16 pb-3 px-3">
-                        <h3 className="text-white font-bold text-sm sm:text-base md:text-lg leading-tight drop-shadow-lg">
-                          {coach.first_name} {coach.last_name}
-                        </h3>
-                        <p className="text-white/80 text-[10px] sm:text-xs mt-1">{coach.role}</p>
-                      </div>
+                    <div className="flip-card-front player-card rounded-card shadow-card overflow-hidden">
+                      <CoachCardFront coach={coach} />
                     </div>
 
-                    {/* Back — Info. aria-hidden for the same reason as the
-                        player cards: no double announcement. */}
-                    <div aria-hidden="true" className="flip-card-back bg-gradient-to-br from-team-secondary to-team-background rounded-xl shadow-xl p-3 sm:p-4 md:p-6 flex items-center justify-center">
-                      <div className="text-center text-white">
-                        <img
-                          src={getAvatarUrl(coach.image_url, coach.first_name, coach.last_name, '#2C3E50', 128)}
-                          alt={`${coach.first_name} ${coach.last_name}`}
-                          className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-full mx-auto mb-2 sm:mb-3 border-2 sm:border-3 md:border-4 border-white shadow-lg object-cover"
-                        />
-                        <p className="font-bold text-xs sm:text-sm md:text-lg mb-0.5 sm:mb-1">{coach.first_name} {coach.last_name}</p>
-                        <p className="text-ice-blue mb-1 sm:mb-2 text-[10px] sm:text-xs md:text-sm">{coach.role}</p>
-                        {coach.start_date && (
-                          <p className="text-[10px] sm:text-xs text-yellow-300 mb-1">{getYearsWithTeamDisplay(coach.start_date)}</p>
-                        )}
-                        <p className="text-[10px] sm:text-xs px-1 sm:px-2 line-clamp-2 sm:line-clamp-3">{coach.description}</p>
-                        <p className="text-[10px] sm:text-xs text-yellow-400 mt-1 sm:mt-2">See full profile</p>
-                      </div>
+                    {/* aria-hidden for the same reason as the player cards:
+                        no double announcement. */}
+                    <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
+                      <CoachCardBack coach={coach} />
                     </div>
                   </div>
                 </motion.div>
@@ -345,6 +315,52 @@ const Team = () => {
                 type="button"
                 className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white"
                 onClick={() => setZoomedPlayer(null)}
+              >
+                Close
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {zoomedCoach && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${zoomedCoach.first_name} ${zoomedCoach.last_name}, back of card`}
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/80 p-6"
+            onClick={() => setZoomedCoach(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.8, rotateY: -90 }}
+              animate={{ scale: 1, rotateY: 0 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="player-card relative w-full max-w-[21rem] aspect-[5/7] rounded-card shadow-card overflow-hidden"
+            >
+              <CoachCardBack coach={zoomedCoach} />
+            </motion.div>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const coach = zoomedCoach;
+                  setZoomedCoach(null);
+                  setSelectedCoach(coach);
+                }}
+              >
+                Full profile
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white"
+                onClick={() => setZoomedCoach(null)}
               >
                 Close
               </button>

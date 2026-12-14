@@ -330,6 +330,10 @@ async function handleInvoicePaymentSucceeded(invoice) {
             payment_status: 'succeeded',
             campaign_id: originalDonation.data.campaign_id
           };
+          // A monthly gift stays with the team the donor chose at sign-up.
+          if (originalDonation.data.team_type) {
+            recurringDonation.team_type = originalDonation.data.team_type;
+          }
 
           const { error: insertError } = await supabase
             .from('donations')
@@ -618,6 +622,12 @@ async function sendAdminNotification(donation) {
           <tr>
             <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold;">In Honor Of:</td>
             <td style="padding: 10px; border-bottom: 1px solid #eee;">${donation.player_name}</td>
+          </tr>
+          ` : ''}
+          ${donation.team_type ? `
+          <tr>
+            <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold;">Team:</td>
+            <td style="padding: 10px; border-bottom: 1px solid #eee;">${donation.team_type === 'adult' ? 'Adult Team' : 'Youth Team'}</td>
           </tr>
           ` : ''}
           <tr>
