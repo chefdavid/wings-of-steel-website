@@ -9,6 +9,8 @@ import type { TeamType } from '../types/team';
 import type { DonationHonoree } from '../contexts/DonationModalContext';
 import DonationProgressBar from './DonationProgressBar';
 import ShareGift from './ShareGift';
+import { useEventVisibility } from '../hooks/useEventVisibility';
+import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { Loader, CreditCard, CheckCircle, Lock } from 'lucide-react';
 
 interface DonorInfo {
@@ -290,6 +292,13 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(honoree?.team ?? null);
   const giftTeam: TeamType | null = isGeneralDonation ? rosterPlayerTeam ?? teamType : null;
 
+  const { isEventVisible, loading: decalsLoading } = useEventVisibility();
+  const decalsOpen = !decalsLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed();
+  // After a gift for a player, offer that player's car decal while the sale is on.
+  const honoredPlayer = players.find(
+    (p) => `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase() === donorInfo.playerName.trim().toLowerCase() && donorInfo.playerName.trim() !== ''
+  );
+
   // Filter players based on search
   const filteredPlayers = players.filter(player => {
     if (!playerSearch) return true;
@@ -439,6 +448,15 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
         </p>
         {isGeneralDonation && (
           <ShareGift honoreeName={donorInfo.playerName} team={giftTeam} embedded={embedded} />
+        )}
+        {isGeneralDonation && decalsOpen && honoredPlayer && (
+          <a
+            href={decalLinkFor(`${honoredPlayer.first_name} ${honoredPlayer.last_name}`.trim(), honoredPlayer.jersey_number)}
+            className={`mt-5 block rounded-lg border-2 border-yellow-400 px-4 py-3 text-sm font-semibold ${embedded ? 'text-gray-900 hover:bg-yellow-50' : 'text-white hover:bg-white/10'} transition-colors`}
+          >
+            Want {honoredPlayer.first_name}'s number on your car?{' '}
+            <span className="text-yellow-500">Get the decal · ${DECAL_PRICE}</span>
+          </a>
         )}
       </div>
     );

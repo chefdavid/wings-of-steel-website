@@ -14,6 +14,8 @@ import PlayerCardBack from './PlayerCardBack';
 import CoachCardFront from './CoachCardFront';
 import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
+import { useEventVisibility } from '../hooks/useEventVisibility';
+import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 
 const Team = () => {
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithTeams | null>(null);
@@ -27,6 +29,8 @@ const Team = () => {
   // Who has given in honor of each player and coach: badge on the card front,
   // names in the profile.
   const supporters = useSupporters();
+  const { isEventVisible, loading: decalsLoading } = useEventVisibility();
+  const decalsOpen = !decalsLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
 
@@ -468,6 +472,14 @@ const Team = () => {
                         <FaHeart aria-hidden="true" />
                         Donate in honor of {selectedPlayer.first_name}
                       </button>
+                      {decalsOpen && (
+                        <a
+                          href={decalLinkFor(`${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), selectedPlayer.jersey_number)}
+                          className="mt-4 ml-0 sm:ml-3 inline-flex items-center gap-2 rounded-full border-2 border-white/80 px-5 py-2 text-sm font-bold text-white hover:bg-white hover:text-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          Get {selectedPlayer.first_name}'s car decal · ${DECAL_PRICE}
+                        </a>
+                      )}
                       {(() => {
                         const ask = supporterAsk(selectedPlayer.first_name, supporters.players[selectedPlayer.id]);
                         return (

@@ -237,6 +237,18 @@ function PaymentForm({
       }
 
       if (paymentIntent && paymentIntent.status === 'succeeded') {
+        // Send the order to Printify now rather than waiting on the Stripe
+        // webhook. Not awaited and errors are swallowed: the customer has
+        // paid, and the store_orders row stays for the admin if this fails.
+        // keepalive lets it finish even if the page is closed.
+        fetch('/.netlify/functions/confirm-store-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ paymentIntentId: paymentIntent.id }),
+          keepalive: true,
+        }).catch((confirmErr) => {
+          console.error('confirm-store-order failed (non-critical):', confirmErr);
+        });
         onSuccess(paymentIntent.id);
       }
     } catch (err) {

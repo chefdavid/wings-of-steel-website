@@ -35,7 +35,34 @@ interface Registration {
   confirmation_sent: boolean
 }
 
+// Golf outing sponsorships and registrations are paid through the donation flow
+// and land in `donations` with event_tag = 'golf-outing'. That table is the
+// real money; golf_registrations is only the old team-registration table.
+interface GolfDonation {
+  id: string
+  created_at: string
+  donor_name: string
+  donor_email: string
+  company_name?: string | null
+  message?: string | null
+  amount: number
+  payment_status: string
+}
+
+// The checkout modal stores what was bought in `message`.
+const purchaseLabel = (d: GolfDonation) => {
+  const prefix = 'Golf Outing Sponsorship:'
+  const msg = (d.message || '').trim()
+  if (msg.startsWith(prefix)) return msg.slice(prefix.length).trim() || 'Sponsorship'
+  return msg || 'Registration'
+}
+
+const formatMoney = (n: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(n)
+
 const GolfOutingAdmin = () => {
+  const [donations, setDonations] = useState<GolfDonation[]>([])
+  const [donationFilter, setDonationFilter] = useState<'all' | 'paid' | 'unfinished'>('all')
   const [registrations, setRegistrations] = useState<Registration[]>([])
   const [loading, setLoading] = useState(true)
   const [stats, setStats] = useState({
@@ -50,11 +77,26 @@ const GolfOutingAdmin = () => {
   const [syncing, setSyncing] = useState(false)
 
   useEffect(() => {
+    fetchDonations()
     fetchRegistrations()
   }, [])
 
+  const fetchDonations = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('donations')
+        .select('id, created_at, donor_name, donor_email, company_name, message, amount, payment_status')
+        .eq('event_tag', 'golf-outing')
+        .order('created_at', { ascending: false })
+
+      if (error) throw error
+      setDonations(data || [])
+    } catch (error) {
+      console.error('Error fetching golf outing donations:', error)
+    }
+  }
+
   const fetchRegistrations = async () => {
-    console.log('Fetching registrations...')
     try {
       const { data, error } = await supabase
         .from('golf_registrations')
@@ -63,7 +105,6 @@ const GolfOutingAdmin = () => {
 
       if (error) throw error
 
-      console.log('Fetched registrations count:', data?.length)
       setRegistrations(data || [])
       calculateStats(data || [])
     } catch (error) {
@@ -149,9 +190,7 @@ const GolfOutingAdmin = () => {
   const [deleting, setDeleting] = useState(false)
 
   const deleteRegistration = async (id: string) => {
-    console.log('Delete button clicked for:', id)
     const confirmed = window.confirm('Are you sure you want to delete this registration? This action cannot be undone.')
-    console.log('Confirm result:', confirmed)
 
     if (!confirmed) {
       return
@@ -159,13 +198,10 @@ const GolfOutingAdmin = () => {
 
     setDeleting(true)
     try {
-      console.log('Attempting to delete from golf_registrations:', id)
-      const { error, count } = await supabase
+      const { error } = await supabase
         .from('golf_registrations')
         .delete({ count: 'exact' })
         .eq('id', id)
-
-      console.log('Delete response - error:', error, 'count:', count)
 
       if (error) {
         console.error('Supabase error:', error)
@@ -184,7 +220,6 @@ const GolfOutingAdmin = () => {
         throw new Error('Delete failed - record still exists. Check Supabase RLS policies.')
       }
 
-      console.log('Delete verified successful')
       setSelectedRegistration(null)
       await fetchRegistrations()
       alert('Registration deleted successfully')
@@ -230,6 +265,17 @@ const GolfOutingAdmin = () => {
     return true
   })
 
+  // Money totals count succeeded rows only; everything else is shown separately.
+  const succeededDonations = donations.filter(d => d.payment_status === 'succeeded')
+  const unfinishedDonations = donations.filter(d => d.payment_status !== 'succeeded')
+  const succeededTotal = succeededDonations.reduce((sum, d) => sum + Number(d.amount), 0)
+  const unfinishedTotal = unfinishedDonations.reduce((sum, d) => sum + Number(d.amount), 0)
+  const shownDonations = donations.filter(d =>
+    donationFilter === 'all' ? true
+      : donationFilter === 'paid' ? d.payment_status === 'succeeded'
+      : d.payment_status !== 'succeeded'
+  )
+
   const paidCount = registrations.filter(r => r.payment_status === 'completed').length
   const pendingCount = registrations.filter(r => r.payment_status === 'pending').length
   const attemptedCount = registrations.filter(r => r.payment_status === 'attempted').length
@@ -246,7 +292,102 @@ const GolfOutingAdmin = () => {
     <div className="p-6 bg-gray-50 min-h-screen">
       <div className="max-w-7xl mx-auto">
         <div className="flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-bold text-dark-steel">Golf Outing Registrations</h1>
+          <h1 className="text-3xl font-bold text-dark-steel">Golf Outing</h1>
+        </div>
+
+        {/* Sponsorships and payments (donations table) */}
+        <h2 className="text-xl font-bold text-gray-900 mb-1">Sponsorships &amp; payments</h2>
+        <p className="text-sm text-gray-600 mb-4">
+          Everything paid through the golf outing checkout. Totals count paid (succeeded) rows only.
+        </p>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+          <div className="bg-white rounded-lg shadow p-4">
+            <p className="text-gray-500 text-sm">Paid</p>
+            <p className="text-2xl font-bold text-green-600">{formatMoney(succeededTotal)}</p>
+            <p className="text-gray-600 text-xs mt-1">{succeededDonations.length} paid</p>
+          </div>
+          <div className="bg-white rounded-lg shadow p-4">
+            <p className="text-gray-500 text-sm">Not finished (not counted)</p>
+            <p className="text-2xl font-bold text-orange-600">{unfinishedDonations.length}</p>
+            <p className="text-gray-600 text-xs mt-1">
+              {formatMoney(unfinishedTotal)} started but not paid (pending, failed or canceled)
+            </p>
+          </div>
+        </div>
+
+        <div className="flex space-x-2 mb-4">
+          {([
+            ['all', `All (${donations.length})`],
+            ['paid', `Paid (${succeededDonations.length})`],
+            ['unfinished', `Not finished (${unfinishedDonations.length})`],
+          ] as const).map(([key, label]) => (
+            <button
+              key={key}
+              onClick={() => setDonationFilter(key)}
+              className={`px-4 py-2 rounded-lg font-semibold transition ${
+                donationFilter === key
+                  ? 'bg-steel-blue text-white'
+                  : 'bg-white text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="bg-white rounded-lg shadow overflow-hidden mb-10">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50 border-b">
+                <tr>
+                  {['Date', 'Name', 'Company', 'Purchase', 'Amount', 'Status'].map(h => (
+                    <th key={h} className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-200">
+                {shownDonations.map(d => (
+                  <tr key={d.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {new Date(d.created_at).toLocaleDateString()}
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap">
+                      <div className="text-sm font-medium text-gray-900">{d.donor_name}</div>
+                      <div className="text-sm text-gray-500">{d.donor_email}</div>
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm text-gray-900">
+                      {d.company_name || '-'}
+                    </td>
+                    <td className="px-4 py-4 text-sm text-gray-900">{purchaseLabel(d)}</td>
+                    <td className="px-4 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
+                      {formatMoney(Number(d.amount))}
+                    </td>
+                    <td className="px-4 py-4 whitespace-nowrap">
+                      <span className={`px-2 py-1 inline-flex text-xs leading-5 font-semibold rounded-full ${
+                        d.payment_status === 'succeeded'
+                          ? 'bg-green-100 text-green-800'
+                          : d.payment_status === 'pending'
+                          ? 'bg-yellow-100 text-yellow-800'
+                          : 'bg-red-100 text-red-800'
+                      }`}>
+                        {d.payment_status === 'succeeded' ? 'Paid' : d.payment_status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {shownDonations.length === 0 && (
+              <div className="text-center py-12 text-gray-500">No golf outing payments found</div>
+            )}
+          </div>
+        </div>
+
+        {/* Older team registrations (golf_registrations table) */}
+        <div className="flex justify-between items-center mb-2">
+          <h2 className="text-xl font-bold text-gray-900">Older team registrations</h2>
           <div className="flex items-center space-x-3">
             <button
               onClick={syncFromStripe}
@@ -266,6 +407,10 @@ const GolfOutingAdmin = () => {
             </button>
           </div>
         </div>
+        <p className="text-sm text-gray-600 mb-4">
+          From the old registration form. Nothing creates new rows here any more, so the
+          figures below are historical and are not part of the totals above.
+        </p>
 
         {/* Stats Cards */}
         <div className="grid grid-cols-1 md:grid-cols-5 gap-4 mb-6">

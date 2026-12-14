@@ -118,16 +118,17 @@ export const handler = async (event) => {
     // honoree -> donor -> display name (null = counted, not named)
     const byHonoree = new Map();
     for (const gift of donationsRes.data) {
-      // Only gifts count. A car decal order also fills player_name (whose number
-      // is on the decal), and that buyer is a customer, not a supporter.
-      if (gift.event_tag && gift.event_tag !== 'general-donation') continue;
       const who = match(gift.player_name, players, coaches);
       if (!who) continue;
       const key = `${who.kind}:${who.id}`;
       if (!byHonoree.has(key)) byHonoree.set(key, new Map());
       const donors = byHonoree.get(key);
       const donor = norm(gift.donor_email) || norm(gift.donor_name) || `gift-${donors.size}`;
-      const mayName = !gift.is_anonymous && gift.created_at >= NAMES_FROM;
+      // Buying a decal with a player's number counts as supporting that player
+      // (owner's call, 2026-12-14). Only the donate form tells people their name
+      // will show, so buyers from other checkouts are counted but not named.
+      const isGift = !gift.event_tag || gift.event_tag === 'general-donation';
+      const mayName = isGift && !gift.is_anonymous && gift.created_at >= NAMES_FROM;
       const shown = mayName ? displayName(gift.donor_name) : null;
       if (!donors.has(donor) || (shown && !donors.get(donor))) donors.set(donor, shown);
     }
