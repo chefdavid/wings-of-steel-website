@@ -17,7 +17,7 @@ const nameSize = (name: string) => {
   return `${Math.min(7.2, 78 / longest / 0.84).toFixed(2)}cqw`;
 };
 
-const CoachCardBack = ({ coach }: { coach: CoachWithTeams }) => {
+const CoachCardBack = ({ coach, supporters = 0 }: { coach: CoachWithTeams; supporters?: number }) => {
   const fullName = `${coach.first_name} ${coach.last_name}`.trim();
   const rows = (coach.achievements || []).filter(Boolean).slice(0, MAX_ROWS);
   const bio = coach.description?.trim();
@@ -69,7 +69,7 @@ const CoachCardBack = ({ coach }: { coach: CoachWithTeams }) => {
 
       <div className="pb-foot">
         <span className="pb-script">No child pays to play</span>
-        <span className="pb-more">Profile &amp; donate &rsaquo;</span>
+        <span className="pb-more">{supporters ? `Be supporter #${supporters + 1}` : 'Profile & donate'} &rsaquo;</span>
       </div>
     </div>
   );

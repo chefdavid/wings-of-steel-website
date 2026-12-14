@@ -38,14 +38,30 @@ export function useSupporters(): SupporterMap {
   return supporters;
 }
 
-/** "3 people are backing Colten so far: Sue M., Tom H. and 1 friend." */
-export function supportersLine(firstName: string, s?: Supporters): string {
-  if (!s?.count) return `Be the first to back ${firstName}.`;
-  const lead = `${s.count} ${s.count === 1 ? 'person is' : 'people are'} backing ${firstName} so far`;
-  if (!s.names.length) return `${lead}.`;
-  const others = s.count - s.names.length;
-  const parts = [...s.names];
-  if (others > 0) parts.push(`${others} ${others === 1 ? 'friend' : 'friends'}`);
+/**
+ * The ask shown with a supporter count. People give more readily when they can
+ * see others already have, and when the next step is concrete, so the count is
+ * always paired with the donor's own place in line.
+ */
+export function supporterAsk(firstName: string, s?: Supporters) {
+  const count = s?.count ?? 0;
+  if (!count) {
+    return {
+      lead: `Be the first to support ${firstName}.`,
+      ask: '',
+      thanks: '',
+      short: 'Be the first to give',
+    };
+  }
+  const names = s?.names ?? [];
+  const others = count - names.length;
+  const parts = [...names];
+  if (names.length && others > 0) parts.push(`${others} ${others === 1 ? 'friend' : 'friends'}`);
   const list = parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  return `${lead}: ${list}.`;
+  return {
+    lead: `${count} ${count === 1 ? 'person is' : 'people are'} supporting ${firstName} so far.`,
+    ask: `Will you be number ${count + 1}?`,
+    thanks: list ? `Thank you ${list}.` : '',
+    short: `Be supporter #${count + 1}`,
+  };
 }
