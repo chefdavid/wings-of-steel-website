@@ -594,6 +594,10 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             {donorInfo.playerName && (
               <p className={`text-xs ${subtextColor} mt-1`}>
                 Donating in honor of: <span className="text-yellow-400 font-semibold">{donorInfo.playerName}</span>
+                <span className="block mt-1">
+                  Your first name and last initial will show on their card as a supporter. Tick
+                  &ldquo;Make this donation anonymous&rdquo; below to be counted without your name.
+                </span>
               </p>
             )}
           </div>

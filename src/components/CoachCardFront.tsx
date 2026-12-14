@@ -13,7 +13,7 @@ import type { CoachWithTeams } from '../types/database';
 const nameSize = (name: string) =>
   `${Math.min(11.5, 72 / Math.max(name.length, 1) / 0.84).toFixed(2)}cqw`;
 
-const CoachCardFront = ({ coach }: { coach: CoachWithTeams }) => {
+const CoachCardFront = ({ coach, supporters = 0 }: { coach: CoachWithTeams; supporters?: number }) => {
   const bigName = coach.last_name || coach.first_name;
   const smallName = coach.last_name ? coach.first_name : '';
   const fullName = `${coach.first_name} ${coach.last_name}`.trim();
@@ -37,6 +37,15 @@ const CoachCardFront = ({ coach }: { coach: CoachWithTeams }) => {
             <small>year</small>
           </span>
         </div>
+      )}
+      {!!supporters && (
+        <span className="pc-fans" title={`${supporters} ${supporters === 1 ? 'supporter' : 'supporters'}`}>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+          </svg>
+          {supporters}
+          <span className="sr-only"> {supporters === 1 ? 'supporter' : 'supporters'}</span>
+        </span>
       )}
       {coach.role && <span className="pc-role">{coach.role}</span>}
       <div className="pc-plate pc-plate-wide">

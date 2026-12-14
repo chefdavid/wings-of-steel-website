@@ -312,6 +312,32 @@ body {
   border: 1.3cqw solid var(--pc-ink);
 }
 
+/* Supporters: a heart and a head count, top right of the photo. Only drawn
+   when at least one person has given in this player's or coach's honor. */
+.pc-fans {
+  position: absolute;
+  right: 4cqw;
+  top: 4cqw;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 1.2cqw;
+  padding: 1cqw 2.6cqw 1cqw 2cqw;
+  background: var(--pc-cream);
+  border: 0.8cqw solid var(--pc-ink);
+  border-radius: 99cqw;
+  font-family: 'Bebas Neue', 'Bebas Neue Fallback', 'Arial Narrow', sans-serif;
+  font-size: 7cqw;
+  line-height: 1;
+  color: var(--pc-ink);
+}
+
+.pc-fans svg {
+  width: 5.4cqw;
+  height: 5.4cqw;
+  fill: #c8102e;
+}
+
 /* Coach cards: the role, on a gold strip over the corner of the photo. */
 .pc-role {
   position: absolute;

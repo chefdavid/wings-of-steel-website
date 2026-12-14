@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
-import { useTeamRoster } from '../hooks';
+import { useTeamRoster, useSupporters, supportersLine } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
 import { useDonationModal } from '../contexts/DonationModalContext';
 import { getYearsWithTeamDisplay } from '../utils/dateUtils';
@@ -24,6 +24,9 @@ const Team = () => {
   const { currentTeam, teamConfig } = useTeam();
   // A card can open the donation form with its player or coach already named.
   const { openModal: openDonation } = useDonationModal();
+  // Who has given in honor of each player and coach: badge on the card front,
+  // names in the profile.
+  const supporters = useSupporters();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
 
@@ -158,7 +161,7 @@ const Team = () => {
                   {/* Front — trading card. Captain letter, number and season
                       with the team are all drawn on the card itself. */}
                   <div className="flip-card-front player-card rounded-card shadow-card overflow-hidden">
-                    <PlayerCardFront player={player} />
+                    <PlayerCardFront player={player} supporters={supporters.players[player.id]?.count} />
                   </div>
 
                   {/* Back — card back with the stat table. aria-hidden: the
@@ -239,7 +242,7 @@ const Team = () => {
                 >
                   <div className="flip-card-inner">
                     <div className="flip-card-front player-card rounded-card shadow-card overflow-hidden">
-                      <CoachCardFront coach={coach} />
+                      <CoachCardFront coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
 
                     {/* aria-hidden for the same reason as the player cards:
@@ -463,6 +466,9 @@ const Team = () => {
                         <FaHeart aria-hidden="true" />
                         Donate in honor of {selectedPlayer.first_name}
                       </button>
+                      <p className="mt-3 text-sm opacity-90">
+                        {supportersLine(selectedPlayer.first_name, supporters.players[selectedPlayer.id])}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -561,6 +567,9 @@ const Team = () => {
                         <FaHeart aria-hidden="true" />
                         Donate in honor of {selectedCoach.first_name}
                       </button>
+                      <p className="mt-3 text-sm opacity-90">
+                        {supportersLine(`Coach ${selectedCoach.first_name}`, selectedCoach.id ? supporters.coaches[selectedCoach.id] : undefined)}
+                      </p>
                     </div>
                   </div>
                 </div>
