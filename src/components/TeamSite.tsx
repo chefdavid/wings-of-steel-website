@@ -86,9 +86,9 @@ const TeamSite: React.FC = () => {
       <Hero />
       <Suspense fallback={<div className="h-32" />}>
         <TodayGameCard />
+        <Team />
         <WingsPress />
         <About />
-        <Team />
         <Schedule />
         <Location />
         <GetInvolved />
