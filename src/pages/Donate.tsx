@@ -5,6 +5,7 @@ import { FaHeart, FaHandHoldingHeart, FaBuilding, FaQuoteLeft, FaEnvelope, FaPho
 import DonationProgressBar from '../components/DonationProgressBar';
 import DonationFormComponent from '../components/DonationForm';
 import { supabase } from '../lib/supabaseClient';
+import { useSupporterByName, supporterAsk } from '../hooks/useSupporters';
 
 const Donate = () => {
   const [searchParams] = useSearchParams();
@@ -14,6 +15,8 @@ const Donate = () => {
   const honoree = honorName
     ? { name: honorName, team: searchParams.get('team') === 'adult' ? ('adult' as const) : ('youth' as const) }
     : undefined;
+  const supporter = useSupporterByName(honoree?.name);
+  const ask = supporter ? supporterAsk(supporter.firstName, supporter) : null;
 
   // SEO meta tags
   useEffect(() => {
@@ -227,6 +230,11 @@ const Donate = () => {
             {honoree && (
               <p className="mb-5 rounded-lg bg-yellow-100 px-4 py-3 text-center text-lg font-bold text-gray-900">
                 You are giving in honor of {honoree.name}
+                {ask && (
+                  <span className="mt-1 block text-base font-semibold">
+                    {ask.lead} {ask.ask}
+                  </span>
+                )}
               </p>
             )}
             <DonationFormComponent

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaHeart } from 'react-icons/fa';
 import { useNavigate } from 'react-router-dom';
-import DonationProgressBar from './DonationProgressBar';
+import DonationProgressBar, { MIN_VISIBLE_PERCENT } from './DonationProgressBar';
 import MobileDonationBanner from './MobileDonationBanner';
 import { useDonationGoals } from '../hooks/useDonationGoals';
 
@@ -25,6 +25,8 @@ const DonationSlideOut = () => {
   }
 
   const percentage = activeGoal.percentage_complete || 0;
+  // Under the threshold the bar is hidden everywhere, so no percentage here either.
+  const showProgress = percentage >= MIN_VISIBLE_PERCENT;
 
   return (
     <>
@@ -45,14 +47,14 @@ const DonationSlideOut = () => {
           <span className="flex flex-col items-start leading-tight">
             <span className="font-sport text-lg">Donate</span>
             {/* "Monthly goal 0%" reads as a failing campaign — only show real progress. */}
-            {percentage > 0 && (
+            {showProgress && (
               <span className="text-xs font-semibold text-dark-steel/80">
                 Monthly goal {percentage.toFixed(0)}%
               </span>
             )}
           </span>
         </button>
-        {percentage > 0 && (
+        {showProgress && (
           <div className="mt-2 rounded-lg border border-steel-blue bg-dark-steel/95 px-4 py-3 shadow-lg">
             <DonationProgressBar mode="floating" />
             <p className="mt-2 text-center text-xs text-ice-blue">100% supports players</p>

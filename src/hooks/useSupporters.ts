@@ -38,6 +38,39 @@ export function useSupporters(): SupporterMap {
   return supporters;
 }
 
+export interface SupporterMatch extends Supporters {
+  kind: 'players' | 'coaches';
+  id: string;
+  firstName: string;
+}
+
+/**
+ * Supporters for one honoree known only by a typed name (the donate page).
+ * Null until it resolves, and for good if the lookup fails or fits nobody, so
+ * the caller just shows nothing extra.
+ */
+export function useSupporterByName(name?: string): SupporterMatch | null {
+  const [found, setFound] = useState<SupporterMatch | null>(null);
+
+  useEffect(() => {
+    setFound(null);
+    if (!name) return;
+    let live = true;
+    fetch(`/.netlify/functions/player-supporters?name=${encodeURIComponent(name)}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const m = data?.match;
+        if (live && m && typeof m.count === 'number' && m.firstName) setFound(m);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [name]);
+
+  return found;
+}
+
 /**
  * The ask shown with a supporter count. People give more readily when they can
  * see others already have, and when the next step is concrete, so the count is

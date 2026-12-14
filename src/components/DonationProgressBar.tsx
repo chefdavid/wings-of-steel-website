@@ -7,6 +7,11 @@ interface DonationProgressBarProps {
   className?: string;
 }
 
+// A nearly empty bar tells visitors nobody is giving, which depresses giving.
+// Below this share of the goal the bar and its raised/percent/days lines stay
+// hidden and the page falls back to a plain donate call to action.
+export const MIN_VISIBLE_PERCENT = 33;
+
 const DonationProgressBar = ({ 
   mode = 'compact', 
   showDetails = true,
@@ -29,6 +34,10 @@ const DonationProgressBar = ({
   // A thermometer at "$0 raised · 0.0% complete" is negative social proof on
   // the page's primary conversion. Stay hidden until there is real progress.
   if (!current_amount || current_amount <= 0) {
+    return null;
+  }
+
+  if (percentage_complete < MIN_VISIBLE_PERCENT) {
     return null;
   }
 
