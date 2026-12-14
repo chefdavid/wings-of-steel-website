@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
+import { markDonationPaid } from '../lib/donationEmails.js';
 
 // Initialize Stripe
 const stripeKey = process.env.STRIPE_SECRET_KEY;
@@ -70,17 +71,24 @@ export const handler = async (event, context) => {
     }
 
     // Update the database
-    const { error: updateError } = await supabase
-      .from('donations')
-      .update({
-        payment_status: newStatus,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('stripe_payment_intent_id', paymentIntentId);
+    if (newStatus === 'succeeded') {
+      // Also sends the thank-you and team emails, once, if the row was not
+      // already marked paid by the webhook.
+      await markDonationPaid(supabase, { stripe_payment_intent_id: paymentIntentId });
+    } else {
+      const { error: updateError } = await supabase
+        .from('donations')
+        .update({
+          payment_status: newStatus,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('stripe_payment_intent_id', paymentIntentId)
+        .neq('payment_status', 'succeeded');
 
-    if (updateError) {
-      console.error('Error updating payment status:', updateError);
-      throw updateError;
+      if (updateError) {
+        console.error('Error updating payment status:', updateError);
+        throw updateError;
+      }
     }
 
     console.log(`Payment ${paymentIntentId} status updated to ${newStatus}`);
