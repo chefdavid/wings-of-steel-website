@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
-import { FaUsers, FaHockeyPuck, FaCalendarAlt, FaCog, FaSignOutAlt, FaBars, FaTimes, FaClock, FaGolfBall, FaTrophy, FaEye, FaHeart, FaChartLine, FaCar, FaChevronDown, FaChevronRight, FaClipboardList, FaNewspaper, FaHome, FaShoppingBag, FaDollarSign } from 'react-icons/fa';
+import { FaUsers, FaHockeyPuck, FaCalendarAlt, FaCog, FaSignOutAlt, FaBars, FaTimes, FaClock, FaGolfBall, FaTrophy, FaEye, FaHeart, FaChartLine, FaCar, FaChevronDown, FaChevronRight, FaClipboardList, FaNewspaper, FaHome, FaShoppingBag, FaDollarSign, FaHandshake } from 'react-icons/fa';
 import { Users } from 'lucide-react';
 import type { IconType } from 'react-icons';
 import PlayerManagement from './PlayerManagement';
@@ -20,9 +20,10 @@ import CarDecalAdmin from './CarDecalAdmin';
 import RegistrationManagement from './RegistrationManagement';
 import PressStoriesManagement from './PressStoriesManagement';
 import StoreOrdersAdmin from './StoreOrdersAdmin';
+import SponsorsAdmin from './SponsorsAdmin';
 import AdminHome from './AdminHome';
 
-type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'registrations';
+type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'sponsors' | 'registrations';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -51,6 +52,7 @@ const menuGroups: MenuGroup[] = [
       { id: 'donations', label: 'Donations', icon: FaHeart },
       { id: 'donation-goals', label: 'Donation Goals', icon: FaChartLine },
       { id: 'store-orders', label: 'Store Orders', icon: FaShoppingBag },
+      { id: 'sponsors', label: 'Sponsors', icon: FaHandshake },
     ],
   },
   {
@@ -104,6 +106,8 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         return <AdminHome onGo={(section) => setActiveSection(section as AdminSection)} />;
       case 'store-orders':
         return <StoreOrdersAdmin />;
+      case 'sponsors':
+        return <SponsorsAdmin />;
       case 'golf-outing':
         return <GolfOutingAdmin />;
       case 'topgolf':

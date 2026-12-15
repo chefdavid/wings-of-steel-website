@@ -28,6 +28,7 @@ const AccessibilityStatement = lazy(() => import('./pages/AccessibilityStatement
 const GamePage = lazy(() => import('./pages/GamePage'))
 const GameHighlightsGallery = lazy(() => import('./pages/GameHighlightsGallery'))
 const Donate = lazy(() => import('./pages/Donate'))
+const Sponsors = lazy(() => import('./pages/Sponsors'))
 const DonationModal = lazy(() => import('./components/DonationModal'))
 const WhatIsSledHockey = lazy(() => import('./pages/WhatIsSledHockey'))
 const SledHockeyNJ = lazy(() => import('./pages/SledHockeyNJ'))
@@ -37,6 +38,7 @@ const SledHockeyEquipment = lazy(() => import('./pages/SledHockeyEquipment'))
 const WingsPressPage = lazy(() => import('./pages/WingsPressPage'))
 const Stats = lazy(() => import('./pages/Stats'))
 const PressStoryPage = lazy(() => import('./pages/PressStoryPage'))
+const PlayerPage = lazy(() => import('./pages/PlayerPage'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 // Temporarily disable FeedbackAdmin until properly configured
 // const FeedbackAdmin = lazy(() => import('./components/FeedbackAdmin'))
@@ -110,6 +112,7 @@ function App() {
                 <Route path="/game-highlights" element={<GameHighlightsGallery />} />
                 <Route path="/stats" element={<Stats />} />
                 <Route path="/donate" element={<Donate />} />
+                <Route path="/sponsors" element={<Sponsors />} />
                 <Route path="/what-is-sled-hockey" element={<WhatIsSledHockey />} />
                 <Route path="/sled-hockey-nj" element={<SledHockeyNJ />} />
                 <Route path="/sled-hockey-teams" element={<SledHockeyTeams />} />
@@ -117,6 +120,7 @@ function App() {
                 <Route path="/sled-hockey-equipment-guide" element={<SledHockeyEquipment />} />
                 <Route path="/stories" element={<WingsPressPage />} />
                 <Route path="/stories/:slug" element={<PressStoryPage />} />
+                <Route path="/player/:slug" element={<PlayerPage />} />
 
                 {/* Team-specific routes (for backwards compatibility) */}
                 <Route path="/team/:team" element={<TeamSite />} />
