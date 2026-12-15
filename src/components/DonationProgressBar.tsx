@@ -7,6 +7,11 @@ interface DonationProgressBarProps {
   className?: string;
 }
 
+// A nearly empty bar tells visitors nobody is giving, which depresses giving.
+// Below this share of the goal the bar and its raised/percent/days lines stay
+// hidden and the page falls back to a plain donate call to action.
+export const MIN_VISIBLE_PERCENT = 33;
+
 const DonationProgressBar = ({ 
   mode = 'compact', 
   showDetails = true,
@@ -32,6 +37,10 @@ const DonationProgressBar = ({
     return null;
   }
 
+  if (percentage_complete < MIN_VISIBLE_PERCENT) {
+    return null;
+  }
+
   const formattedCurrent = new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',
@@ -45,7 +54,13 @@ const DonationProgressBar = ({
   // donors can't compare raised-vs-target and conclude the team is funded.
   const MAX_DISPLAY_PERCENT = 90;
   const percentage = Math.min(percentage_complete, MAX_DISPLAY_PERCENT);
-  const goalLabel = 'Monthly Goal';
+  // A campaign goal (for example the trip to nationals) shows its own name.
+  const isCampaign = activeGoal.goal_type === 'campaign';
+  const goalLabel = isCampaign ? activeGoal.goal_name : 'Monthly Goal';
+  const goalNote = isCampaign
+    ? 'Every gift counts toward getting the team there.'
+    : 'Tracked month by month to keep every player on the ice.';
+  const raisedLabel = isCampaign ? 'Raised so far:' : 'Raised this month:';
   const completionLabel = `${percentage.toFixed(1)}% complete`;
 
   // Compact mode (for hero section)
@@ -89,7 +104,7 @@ const DonationProgressBar = ({
         <div className="flex justify-between items-center mb-4">
           <div>
             <h3 className="text-xl font-sport text-white">{goalLabel}</h3>
-            <p className="text-sm text-ice-blue mt-1">Tracked month by month to keep every player on the ice.</p>
+            <p className="text-sm text-ice-blue mt-1">{goalNote}</p>
           </div>
           <div className="text-right">
             <div className="text-3xl font-sport text-yellow-400">{percentage.toFixed(1)}%</div>
@@ -108,7 +123,7 @@ const DonationProgressBar = ({
 
         <div className="flex justify-between items-center text-sm">
           <div>
-            <span className="text-ice-blue">Raised this month:</span>
+            <span className="text-ice-blue">{raisedLabel}</span>
             <span className="text-white font-bold ml-2 text-yellow-400">{formattedCurrent}</span>
           </div>
           {days_remaining !== null && days_remaining > 0 && (

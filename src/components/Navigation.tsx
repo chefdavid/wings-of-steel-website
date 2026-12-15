@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { FaBars, FaTimes, FaChevronDown, FaFacebook } from 'react-icons/fa';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEventVisibility } from '../hooks/useEventVisibility';
-import ThemeToggle from './ThemeToggle';
 import { SEASON_LABEL } from '../data/schedule-2026-2027';
 
 const Navigation = () => {
@@ -51,6 +50,7 @@ const Navigation = () => {
   // Lookup map for featured event CTA
   const featuredEventMeta: Record<string, { name: string; href: string }> = {
     'have-my-back': { name: 'Have My Back', href: '/have-my-back' },
+    'car-decals': { name: 'Car Decals', href: '/car-decals' },
     'alumni-game': { name: 'Alumni Game', href: '/alumni-game' },
     'topgolf': { name: 'Topgolf', href: '/topgolf' },
     'golf-outing': { name: 'Golf Outing', href: '/golf-outing' },
@@ -118,7 +118,8 @@ const Navigation = () => {
             title: 'Get Involved',
             items: [
               { name: 'Join the Team', href: '/join-team', isHashLink: false, description: 'Become a player or volunteer' },
-              { name: 'Support Us', href: '/#get-involved', isHashLink: true, description: 'Ways to help our mission' }
+              { name: 'Support Us', href: '/#get-involved', isHashLink: true, description: 'Ways to help our mission' },
+              { name: 'Sponsors', href: '/sponsors', isHashLink: false, description: 'Our sponsors and how to join them' }
             ]
           },
           {
@@ -137,6 +138,7 @@ const Navigation = () => {
             title: 'Upcoming Events',
             items: [
               { name: 'Have My Back', href: '/have-my-back', isHashLink: false, description: "Your name on a player's shirt, from $25", eventKey: 'have-my-back' },
+              { name: 'Car Decals Fundraiser', href: '/car-decals', isHashLink: false, description: '$12 each, with your number', eventKey: 'car-decals' },
               { name: '25th Anniversary Alumni Game', href: '/alumni-game', isHashLink: false, description: 'Feb 20 — Register to play', eventKey: 'alumni-game' },
               { name: 'Topgolf Fundraiser', href: '/topgolf', isHashLink: false, description: 'Oct 25 — $25/person', eventKey: 'topgolf' },
               { name: 'Hockey for a Cause', href: '/hockey-for-a-cause', isHashLink: false, description: 'Mar 22 — Entry by Donation', eventKey: 'hockey-for-a-cause' },
@@ -378,7 +380,6 @@ const Navigation = () => {
                 >
                   <FaFacebook className="text-2xl" />
                 </a>
-                <ThemeToggle />
                 {/* Shop button temporarily hidden while store is disabled */}
               </div>
             </div>

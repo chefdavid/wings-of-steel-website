@@ -1,5 +1,6 @@
 // Have My Back (2026-27): a supporter pays to have a name printed on the back
-// of one player's "Have My Back" T-shirt. Facts come from the flyer
+// of a player's or coach's "Have My Back" T-shirt. One payment can back
+// several people; the price is per shirt. Facts come from the flyer
 // (public/images/have-my-back-flyer.webp).
 //
 // Keep the tag, tiers and limits in step with
@@ -29,7 +30,7 @@ export const HMB_TIERS: TierInfo[] = [
     id: 'individual',
     amount: 25,
     label: 'Individual Supporter',
-    blurb: "One individual name printed on a player's shirt.",
+    blurb: 'One individual name printed on a shirt.',
     nameLabel: 'Name to print on the shirt',
     namePlaceholder: 'Pat Smith',
   },
@@ -37,7 +38,7 @@ export const HMB_TIERS: TierInfo[] = [
     id: 'family',
     amount: 50,
     label: 'Family Supporter',
-    blurb: "One family name printed on a player's shirt.",
+    blurb: 'One family name printed on a shirt.',
     nameLabel: 'Family name to print on the shirt',
     namePlaceholder: 'The Smith Family',
   },
@@ -45,7 +46,7 @@ export const HMB_TIERS: TierInfo[] = [
     id: 'business',
     amount: 100,
     label: 'Business Supporter',
-    blurb: "Company or business name printed on a player's shirt.",
+    blurb: 'Company or business name printed on a shirt.',
     nameLabel: 'Business name to print on the shirt',
     namePlaceholder: "Smith's Auto Repair",
   },
@@ -66,3 +67,5 @@ export const hmbTier = (id: string | null | undefined) => HMB_TIERS.find((t) => 
 
 /** Link to the sign-up with one player already chosen. */
 export const hmbPlayerLink = (playerId: string) => `${HMB_PATH}?player=${playerId}`
+/** Link to the sign-up with one coach already chosen. */
+export const hmbCoachLink = (coachId: string) => `${HMB_PATH}?coach=${coachId}`

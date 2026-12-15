@@ -179,7 +179,7 @@ const ROUTES = [
   {
     path: '/have-my-back',
     title: 'Have My Back: Back a Player | Wings of Steel Sled Hockey',
-    description: "Back a Wings of Steel sled hockey player. Your name is printed on the back of that player's Have My Back T-shirt. $25 individual, $50 family, $100 business.",
+    description: "Back a Wings of Steel sled hockey player and help send the team to nationals in San Jose. Your name is printed on the back of that player's Have My Back T-shirt. $25 individual, $50 family, $100 business.",
     h1: 'Have My Back: Back a Player. Support a Dream.',
     // Shown when the link is shared on Facebook or in a text. Facts are in
     // src/data/haveMyBack.ts.
@@ -191,7 +191,27 @@ const ROUTES = [
       <p><strong>$25 Individual Supporter:</strong> one individual name printed on a player's shirt.<br>
       <strong>$50 Family Supporter:</strong> one family name printed on a player's shirt.<br>
       <strong>$100 Business Supporter:</strong> company or business name printed on a player's shirt.</p>
-      <p>Every dollar pays for ice time, sleds and travel. <strong>No child pays to play.</strong></p>
+      <p>The three-time national champions play at the USA Hockey Sled Nationals, April 29 to May 2, 2027,
+      at Tech CU Arena in San Jose, California. Have My Back helps pay for the trip, on top of ice time
+      and sleds. <strong>No child pays to play.</strong></p>
+      <p><a href="/events">All events</a> | <a href="/donate">Make a donation</a> |
+      <a href="/">Back to home</a></p>
+    `,
+  },
+  {
+    path: '/car-decals',
+    title: 'Car Decals Fundraiser | Wings of Steel Sled Hockey',
+    description: 'Wings of Steel car decals, $12 each. A sled hockey player, the jersey number you choose and "Sled Hockey", about 4 x 5 inches. Every decal supports our athletes.',
+    h1: 'Wings of Steel Car Decals Fundraiser',
+    // Shown when the link is shared on Facebook or in a text. Facts are in
+    // src/data/carDecals.ts.
+    ogImage: 'https://wingsofsteel.org/images/car-decals-share.jpg',
+    content: `
+      <p>We are selling Wings of Steel car decals for <strong>$12 each</strong> to help support
+      our athletes and assist with team expenses such as equipment, travel and tournament fees.</p>
+      <p>Each decal is approximately 4 x 5 inches and shows a sled hockey player, the jersey
+      number you choose and the words "Sled Hockey".</p>
+      <p>Order and pay by card on this page.</p>
       <p><a href="/events">All events</a> | <a href="/donate">Make a donation</a> |
       <a href="/">Back to home</a></p>
     `,

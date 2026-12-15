@@ -27,6 +27,7 @@ const ROUTES = [
   '/hockey-for-a-cause',
   '/topgolf',
   '/have-my-back',
+  '/car-decals',
   '/join-team',
   '/practice-schedule',
   '/events',

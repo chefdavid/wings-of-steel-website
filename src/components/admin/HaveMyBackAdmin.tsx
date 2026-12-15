@@ -1,27 +1,36 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
-import { getTeamPlayers } from '../../utils/teamQueries';
-import type { PlayerWithTeams } from '../../types/database';
+import { getTeamCoaches, getTeamPlayers } from '../../utils/teamQueries';
+import type { CoachWithTeams, PlayerWithTeams } from '../../types/database';
 import {
   HMB_EVENT_TAG,
   HMB_SHIRT_NAME_MAX,
   HMB_TIERS,
+  hmbCoachLink,
   hmbPlayerLink,
   hmbTier,
   type SupporterTier,
 } from '../../data/haveMyBack';
 
-// Have My Back admin: the shirt list. Every supporter is a `donations` row
-// tagged HMB_EVENT_TAG. Online sales arrive paid through Stripe; the paper
-// form on the flyer (cash or cheque) is typed in here so the printer gets one
-// complete list.
+// Have My Back admin: the shirt list. Each payment is a `donations` row tagged
+// HMB_EVENT_TAG, and each shirt its name goes on is a `have_my_back_backings`
+// row (a player, a coach, or nobody yet). The table below is one line per
+// shirt. Online sales arrive paid through Stripe; the paper form on the flyer
+// (cash or check) is typed in here so the printer gets one complete list.
 //
-// Reads and writes `donations` straight from the browser, the same way the
-// Donations screen does. Colours are inherited from the admin <main>.
+// Reads straight from the browser, the way the Donations screen does. Saves
+// go through the admin-have-my-back function, which asks for the admin
+// passcode. Colours are inherited from the admin <main>.
 
 interface Row {
+  /** The backing (one shirt). */
   id: string;
+  donation_id: string;
+  coach_id: string | null;
+  /** How many shirts the payment covers, and this shirt's share of it. */
+  shirts: number;
+  share: number;
   created_at: string;
   donor_name: string;
   donor_email: string;
@@ -37,7 +46,8 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, message, player_id, player_name, supporter_tier, shirt_name';
+  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, message, player_name, supporter_tier, shirt_name';
+const PASSCODE_KEY = 'wos-sponsors-passcode';
 
 const UNASSIGNED = '';
 const EMPTY_OFFLINE = {
@@ -58,10 +68,15 @@ const labelClass = 'mb-1 block text-sm font-semibold text-gray-800';
 const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 const money = (n: number) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`;
 const playerName = (p: PlayerWithTeams) => `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name;
+const coachName = (c: CoachWithTeams) => `Coach ${`${c.first_name || ''} ${c.last_name || ''}`.trim() || c.name}`;
 
 const HaveMyBackAdmin = () => {
   const [rows, setRows] = useState<Row[]>([]);
+  const [unfinished, setUnfinished] = useState(0);
   const [players, setPlayers] = useState<PlayerWithTeams[]>([]);
+  const [coaches, setCoaches] = useState<CoachWithTeams[]>([]);
+  const [passcode, setPasscode] = useState('');
+  const [needPasscode, setNeedPasscode] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -77,49 +92,85 @@ const HaveMyBackAdmin = () => {
       .select(COLUMNS)
       .eq('event_tag', HMB_EVENT_TAG)
       .order('created_at', { ascending: false });
-    if (loadError) setError(`The supporters did not load: ${loadError.message}`);
-    setRows((data as Row[] | null) ?? []);
+    const donations = (data as Omit<Row, 'donation_id' | 'player_id' | 'coach_id' | 'shirts' | 'share'>[] | null) ?? [];
+    const { data: backings, error: backingError } = donations.length
+      ? await supabase
+          .from('have_my_back_backings')
+          .select('id, donation_id, player_id, coach_id, created_at')
+          .in('donation_id', donations.map((d) => d.id))
+          .order('created_at', { ascending: true })
+      : { data: [], error: null };
+    const problem = loadError || backingError;
+    if (problem) setError(`The supporters did not load: ${problem.message}`);
+    setUnfinished(donations.filter((d) => d.payment_status === 'pending').length);
+    // One line per shirt.
+    setRows(
+      donations.flatMap((d) => {
+        const mine = (backings ?? []).filter((b) => b.donation_id === d.id);
+        return mine.map((b) => ({
+          ...d,
+          id: b.id,
+          donation_id: d.id,
+          player_id: b.player_id,
+          coach_id: b.coach_id,
+          shirts: mine.length,
+          share: Number(d.amount) / mine.length,
+        }));
+      })
+    );
     setLoading(false);
   }, []);
 
   useEffect(() => {
     load();
     getTeamPlayers('youth').then(setPlayers);
+    getTeamCoaches('youth').then((staff) => setCoaches(staff.filter((c) => !!c.id)));
   }, [load]);
 
   const paid = useMemo(() => rows.filter((r) => r.payment_status === 'succeeded'), [rows]);
-  const unfinished = rows.filter((r) => r.payment_status === 'pending').length;
-  const raised = paid.reduce((sum, r) => sum + Number(r.amount), 0);
-  const unassigned = paid.filter((r) => !r.player_id);
+  const raised = paid.reduce((sum, r) => sum + r.share, 0);
+  const unassigned = paid.filter((r) => !r.player_id && !r.coach_id);
   const playerById = (id: string | null) => players.find((p) => p.id === id);
+  const coachById = (id: string | null) => coaches.find((c) => c.id === id);
   const playerLabel = (r: Row) => {
     const p = playerById(r.player_id);
     if (p) return `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`;
-    return r.player_name || 'Needs a player';
+    const c = coachById(r.coach_id);
+    if (c) return coachName(c);
+    return r.player_id || r.coach_id ? 'No longer on the roster' : 'Needs a player';
+  };
+
+  // Saves go through the function, which checks the admin passcode.
+  const send = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/.netlify/functions/admin-have-my-back', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Passcode': sessionStorage.getItem(PASSCODE_KEY) || '' },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => null);
+      if (response.ok) return true;
+      if (result?.code === 'passcode') {
+        sessionStorage.removeItem(PASSCODE_KEY);
+        setNeedPasscode(true);
+      }
+      setError(result?.error || 'That did not save. Please try again.');
+      return false;
+    } catch {
+      setError('That did not save. Check the connection and try again.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
   };
 
   const saveEdit = async () => {
     if (!editing) return;
     const shirtName = editing.shirtName.replace(/\s+/g, ' ').trim();
     if (!shirtName) return setError('The name on the shirt cannot be blank.');
-    const player = playerById(editing.playerId);
-    setBusy(true);
-    setError('');
-    const { data, error: saveError } = await supabase
-      .from('donations')
-      .update({
-        shirt_name: shirtName,
-        player_id: player ? player.id : null,
-        player_name: player ? playerName(player) : null,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', editing.id)
-      .select('id');
-    setBusy(false);
-    // An update that matches no row is not an error to Supabase, so check.
-    if (saveError || !data?.length) {
-      return setError(`That did not save${saveError ? `: ${saveError.message}` : '. Sign in to the admin again and retry.'}`);
-    }
+    if (!(await send({ action: 'edit', backingId: editing.id, shirtName, personId: editing.playerId }))) return;
     setEditing(null);
     load();
   };
@@ -132,47 +183,38 @@ const HaveMyBackAdmin = () => {
     if (!shirtName) return setError('Enter the name to print on the shirt.');
     if (!offline.supporterName.trim()) return setError("Enter the supporter's name.");
     if (!(amount > 0)) return setError('Enter the amount received.');
-    const player = playerById(offline.playerId);
-    setBusy(true);
-    setError('');
-    const { error: insertError } = await supabase.from('donations').insert({
-      donor_name: offline.supporterName.trim(),
-      donor_email: offline.email.trim().toLowerCase(),
-      donor_phone: offline.phone.trim() || null,
-      company_name: offline.tier === 'business' ? shirtName : null,
+    const saved = await send({
+      action: 'offline',
+      personId: offline.playerId,
+      tier: offline.tier,
+      shirtName,
+      supporterName: offline.supporterName.trim(),
+      email: offline.email.trim(),
+      phone: offline.phone.trim(),
       amount,
-      donation_type: 'one-time',
-      payment_status: 'succeeded',
-      event_tag: HMB_EVENT_TAG,
-      message: `Paper form, paid by ${offline.paidBy.toLowerCase()}`,
-      player_id: player ? player.id : null,
-      player_name: player ? playerName(player) : null,
-      supporter_tier: offline.tier,
-      shirt_name: shirtName,
-      show_on_site: true,
+      paidBy: offline.paidBy,
     });
-    setBusy(false);
-    if (insertError) return setError(`That did not save: ${insertError.message}`);
+    if (!saved) return;
     setOffline(null);
     load();
   };
 
-  const copyLink = async (p: PlayerWithTeams) => {
-    await navigator.clipboard.writeText(`https://wingsofsteel.org${hmbPlayerLink(p.id)}`);
-    setCopied(p.id);
+  const copyLink = async (id: string, path: string) => {
+    await navigator.clipboard.writeText(`https://wingsofsteel.org${path}`);
+    setCopied(id);
     setTimeout(() => setCopied(''), 2000);
   };
 
   const exportCsv = () => {
     const sorted = [...paid].sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'en', { numeric: true }));
     const lines = [
-      ['Player', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Date'].map(csvCell).join(','),
+      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Date'].map(csvCell).join(','),
       ...sorted.map((r) =>
         [
           playerLabel(r),
           r.shirt_name,
           hmbTier(r.supporter_tier)?.label ?? '',
-          Number(r.amount).toFixed(2),
+          r.share.toFixed(2),
           r.donor_name,
           r.donor_email,
           r.donor_phone,
@@ -200,6 +242,11 @@ const HaveMyBackAdmin = () => {
           {playerName(p)}
         </option>
       ))}
+      {coaches.map((c) => (
+        <option key={c.id} value={c.id}>
+          {coachName(c)}
+        </option>
+      ))}
     </>
   );
 
@@ -207,9 +254,9 @@ const HaveMyBackAdmin = () => {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-gray-700">Have My Back · names for the back of each player's shirt</p>
+          <p className="text-gray-700">Have My Back · names for the back of each player's and coach's shirt</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">
-            {loading ? 'Loading' : `${paid.length} ${paid.length === 1 ? 'supporter' : 'supporters'} · ${money(raised)} raised`}
+            {loading ? 'Loading' : `${paid.length} ${paid.length === 1 ? 'shirt name' : 'shirt names'} · ${money(raised)} raised`}
           </p>
           {unfinished > 0 && (
             <p className="mt-1 text-sm text-gray-700">
@@ -234,6 +281,28 @@ const HaveMyBackAdmin = () => {
       </div>
 
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 font-medium text-red-800">{error}</p>}
+
+      {needPasscode && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!passcode.trim()) return;
+            sessionStorage.setItem(PASSCODE_KEY, passcode.trim());
+            setPasscode('');
+            setNeedPasscode(false);
+            setError('');
+          }}
+          className="flex flex-wrap items-end gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4"
+        >
+          <div>
+            <label htmlFor="hmba-passcode" className={labelClass}>Admin passcode, then save again</label>
+            <input id="hmba-passcode" type="password" autoComplete="off" value={passcode} onChange={(e) => setPasscode(e.target.value)} className={inputClass} />
+          </div>
+          <button type="submit" className="rounded-lg bg-steel-blue px-4 py-2 font-semibold text-white hover:bg-dark-steel">
+            Use this passcode
+          </button>
+        </form>
+      )}
 
       {offline && (
         <form onSubmit={saveOffline} className="grid gap-4 rounded-xl bg-white p-5 shadow-sm md:grid-cols-2">
@@ -305,40 +374,49 @@ const HaveMyBackAdmin = () => {
 
       {unassigned.length > 0 && (
         <p className="rounded-lg bg-yellow-50 p-4 font-medium text-yellow-900">
-          {unassigned.length} {unassigned.length === 1 ? 'supporter chose' : 'supporters chose'} "wherever it is needed most".
+          {unassigned.length} {unassigned.length === 1 ? 'name is' : 'names are'} for "wherever it is needed most".
           Give each one a player in the table below before the shirts are printed.
         </p>
       )}
 
       <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h3 className="mb-1 font-bold text-gray-900">By player</h3>
+        <h3 className="mb-1 font-bold text-gray-900">By player and coach</h3>
         <p className="mb-4 text-sm text-gray-700">
-          Each player has their own sign-up link. Copy it and send it to the family to share.
+          Everyone has their own sign-up link. Copy it and send it to the family to share.
         </p>
         <ul className="grid gap-3 md:grid-cols-2">
-          {players.map((p) => {
-            const names = paid.filter((r) => r.player_id === p.id);
-            return (
-              <li key={p.id} className="rounded-lg border border-gray-200 p-3">
-                <div className="flex items-start justify-between gap-2">
-                  <p className="font-semibold text-gray-900">
-                    {p.jersey_number ? `#${p.jersey_number} ` : ''}
-                    {playerName(p)}{' '}
-                    <span className="font-normal text-gray-700">
-                      · {names.length} {names.length === 1 ? 'name' : 'names'}
-                    </span>
-                  </p>
-                  <button onClick={() => copyLink(p)} className="inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50">
-                    {copied === p.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                    {copied === p.id ? 'Copied' : 'Copy link'}
-                  </button>
-                </div>
-                {names.length > 0 && (
-                  <p className="mt-1 text-sm text-gray-800">{names.map((r) => r.shirt_name).join(' · ')}</p>
-                )}
-              </li>
-            );
-          })}
+          {[
+            ...players.map((p) => ({
+              id: p.id,
+              label: `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`,
+              path: hmbPlayerLink(p.id),
+              names: paid.filter((r) => r.player_id === p.id),
+            })),
+            ...coaches.map((c) => ({
+              id: c.id,
+              label: coachName(c),
+              path: hmbCoachLink(c.id),
+              names: paid.filter((r) => r.coach_id === c.id),
+            })),
+          ].map((person) => (
+            <li key={person.id} className="rounded-lg border border-gray-200 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold text-gray-900">
+                  {person.label}{' '}
+                  <span className="font-normal text-gray-700">
+                    · {person.names.length} {person.names.length === 1 ? 'name' : 'names'}
+                  </span>
+                </p>
+                <button onClick={() => copyLink(person.id, person.path)} className="inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                  {copied === person.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copied === person.id ? 'Copied' : 'Copy link'}
+                </button>
+              </div>
+              {person.names.length > 0 && (
+                <p className="mt-1 text-sm text-gray-800">{person.names.map((r) => r.shirt_name).join(' · ')}</p>
+              )}
+            </li>
+          ))}
         </ul>
       </div>
 
@@ -347,7 +425,7 @@ const HaveMyBackAdmin = () => {
           <thead className="bg-gray-50 text-gray-800">
             <tr>
               <th className="px-4 py-3 font-semibold">Name on shirt</th>
-              <th className="px-4 py-3 font-semibold">Player</th>
+              <th className="px-4 py-3 font-semibold">Player or coach</th>
               <th className="px-4 py-3 font-semibold">Level</th>
               <th className="px-4 py-3 font-semibold">Paid</th>
               <th className="px-4 py-3 font-semibold">Supporter</th>
@@ -364,7 +442,7 @@ const HaveMyBackAdmin = () => {
             {paid.map((r) => {
               const isEditing = editing?.id === r.id;
               return (
-                <tr key={r.id} className={!r.player_id ? 'bg-yellow-50' : undefined}>
+                <tr key={r.id} className={!r.player_id && !r.coach_id ? 'bg-yellow-50' : undefined}>
                   <td className="px-4 py-3 font-semibold text-gray-900">
                     {isEditing ? (
                       <input aria-label="Name on shirt" maxLength={HMB_SHIRT_NAME_MAX} value={editing.shirtName} onChange={(e) => setEditing({ ...editing, shirtName: e.target.value })} className={inputClass} />
@@ -374,7 +452,7 @@ const HaveMyBackAdmin = () => {
                   </td>
                   <td className="px-4 py-3 text-gray-900">
                     {isEditing ? (
-                      <select aria-label="Player" value={editing.playerId} onChange={(e) => setEditing({ ...editing, playerId: e.target.value })} className={inputClass}>
+                      <select aria-label="Player or coach" value={editing.playerId} onChange={(e) => setEditing({ ...editing, playerId: e.target.value })} className={inputClass}>
                         {playerOptions}
                       </select>
                     ) : (
@@ -383,7 +461,8 @@ const HaveMyBackAdmin = () => {
                   </td>
                   <td className="px-4 py-3 text-gray-800">{hmbTier(r.supporter_tier)?.label.replace(' Supporter', '') ?? ''}</td>
                   <td className="px-4 py-3 text-gray-800">
-                    {money(r.amount)}
+                    {money(r.share)}
+                    {r.shirts > 1 && <span className="block text-xs text-gray-600">of {money(r.amount)} for {r.shirts} shirts</span>}
                     <span className="block text-xs text-gray-600">{r.stripe_payment_intent_id ? 'Card' : 'Paper form'}</span>
                   </td>
                   <td className="px-4 py-3 text-gray-800">
@@ -403,7 +482,7 @@ const HaveMyBackAdmin = () => {
                       </span>
                     ) : (
                       <button
-                        onClick={() => { setError(''); setEditing({ id: r.id, shirtName: r.shirt_name ?? '', playerId: r.player_id ?? UNASSIGNED }); }}
+                        onClick={() => { setError(''); setEditing({ id: r.id, shirtName: r.shirt_name ?? '', playerId: r.player_id ?? r.coach_id ?? UNASSIGNED }); }}
                         aria-label={`Edit ${r.shirt_name}`}
                         className="rounded-md border border-gray-300 p-2 text-gray-800 hover:bg-gray-50"
                       >

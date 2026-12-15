@@ -12,6 +12,15 @@ const supabaseUrl = process.env.VITE_SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
+// Estimate of the card fee (2.9% + $0.30), used to work out the "cover the
+// fee" top-up. Keep in step with CARD_FEE_* in src/components/DonationForm.tsx.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+
+// Total in cents that leaves the nonprofit with the full gift after the fee.
+const totalCentsCoveringFee = (giftCents) =>
+  Math.round((giftCents + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE));
+
 export const handler = async (event, context) => {
   // Enable CORS
   const headers = {
@@ -49,8 +58,20 @@ export const handler = async (event, context) => {
       golfRegistrationId = null,
       ticketCount = null,
       ticketAmount = null,
-      donationAmount = null
+      donationAmount = null,
+      teamType = null,
+      existingDonationId = null,
+      existingPaymentIntentId = null,
+      coverFee = false
     } = JSON.parse(event.body);
+
+    // Which team the gift is for. Only 'youth' or 'adult' is kept; anything
+    // else from the browser is dropped rather than written to Stripe.
+    const team = teamType === 'youth' || teamType === 'adult' ? teamType : null;
+    const teamLabel = team === 'youth' ? 'Youth Team' : team === 'adult' ? 'Adult Team' : '';
+    const giftLabel =
+      `Donation to Wings of Steel${teamLabel ? ` - ${teamLabel}` : ''}` +
+      `${donorInfo && donorInfo.playerName ? ` - In honor of ${donorInfo.playerName}` : ''}`;
 
     // Validate required fields
     if (!amount || amount <= 0) {
@@ -82,6 +103,17 @@ export const handler = async (event, context) => {
       };
     }
 
+    // The browser sends only the gift and a yes/no. The fee is worked out here,
+    // never taken from the browser, and only for plain donations (not events).
+    const isGeneralDonation = !eventTag || eventTag === 'general-donation';
+    const giftCents = Math.round(amount * 100);
+    const feeCovered = coverFee === true && isGeneralDonation;
+    const chargeCents = feeCovered ? totalCentsCoveringFee(giftCents) : giftCents;
+    const chargeAmount = chargeCents / 100; // what the donor pays; stored in donations.amount
+    const feeMetadata = isGeneralDonation
+      ? { gift_amount: (giftCents / 100).toFixed(2), fee_covered: feeCovered ? ((chargeCents - giftCents) / 100).toFixed(2) : '0' }
+      : {};
+
     console.log(`Creating ${donationType} donation for: ${donorInfo.name}, amount: $${amount}`);
 
     let paymentIntent;
@@ -110,7 +142,7 @@ export const handler = async (event, context) => {
       }
 
       // Create Stripe subscription for monthly recurring donation
-      const priceId = await getOrCreatePriceId(stripe, amount);
+      const priceId = await getOrCreatePriceId(stripe, chargeAmount);
       
       subscription = await stripe.subscriptions.create({
         customer: customer.id,
@@ -126,11 +158,26 @@ export const handler = async (event, context) => {
           player_name: donorInfo.playerName || '',
           campaign_id: campaignId || '',
           event_tag: eventTag || '',
-          is_anonymous: donorInfo.isAnonymous ? 'true' : 'false'
+          team_type: team || '',
+          is_anonymous: donorInfo.isAnonymous ? 'true' : 'false',
+          ...feeMetadata
         }
       });
 
       paymentIntent = subscription.latest_invoice.payment_intent;
+
+      // Stripe labels a subscription's first payment "Subscription creation".
+      // Name it, so the dashboard and payout report say what it is and which
+      // team it is for. Description only: the webhook treats a payment intent
+      // with donation_type metadata as a one-time gift. The webhook marks this
+      // payment paid from invoice.payment_succeeded instead.
+      try {
+        await stripe.paymentIntents.update(paymentIntent.id, {
+          description: `Monthly ${giftLabel}`,
+        });
+      } catch (labelError) {
+        console.error('Could not label the monthly donation payment:', labelError.message);
+      }
     } else {
       // Determine the description based on eventTag.
       // Keep the event name in the description -- it is what shows on the Stripe
@@ -152,18 +199,10 @@ export const handler = async (event, context) => {
       } else if (eventTag === 'hockey-for-a-cause') {
         description = `Hockey for a Cause - Entry Donation - Wings of Steel`;
       } else {
-        description = `Donation to Wings of Steel${donorInfo.playerName ? ` - In honor of ${donorInfo.playerName}` : ''}`;
+        description = giftLabel;
       }
 
-      // Create one-time payment intent
-      paymentIntent = await stripe.paymentIntents.create({
-        amount: Math.round(amount * 100), // Convert to cents
-        currency: 'usd',
-        automatic_payment_methods: {
-          enabled: true,
-        },
-        description,
-        metadata: {
+      const intentMetadata = {
           donation_type: 'one-time',
           donor_name: donorInfo.name,
           donor_email: donorInfo.email,
@@ -173,13 +212,94 @@ export const handler = async (event, context) => {
           message: donorInfo.message || '',
           campaign_id: campaignId || '',
           event_tag: eventTag || '',
+          team_type: team || '',
           item_name: itemName || '',
           is_anonymous: donorInfo.isAnonymous ? 'true' : 'false',
           golf_registration_id: golfRegistrationId || '',
           ticket_count: ticketCount != null ? String(ticketCount) : '',
           ticket_amount: ticketAmount != null ? String(ticketAmount) : '',
-          addon_donation: donationAmount != null ? String(donationAmount) : ''
+          addon_donation: donationAmount != null ? String(donationAmount) : '',
+          ...feeMetadata
+      };
+
+      // The donor pressed Back and then Continue again: reuse the open payment
+      // instead of leaving an "Incomplete" intent and an abandoned row behind.
+      // The ids come from the browser, so trust them only if the row and the
+      // intent agree with each other. Any doubt falls through to a fresh create.
+      if (existingDonationId && existingPaymentIntentId) {
+        try {
+          const { data: existing } = await supabase
+            .from('donations')
+            .select('id, stripe_payment_intent_id, payment_status, donation_type')
+            .eq('id', existingDonationId)
+            .maybeSingle();
+
+          if (
+            existing &&
+            existing.stripe_payment_intent_id === existingPaymentIntentId &&
+            existing.donation_type === 'one-time' &&
+            ['pending', 'failed', 'canceled'].includes(existing.payment_status)
+          ) {
+            const open = await stripe.paymentIntents.retrieve(existingPaymentIntentId);
+            if (['requires_payment_method', 'requires_confirmation', 'requires_action'].includes(open.status)) {
+              const reused = await stripe.paymentIntents.update(open.id, {
+                amount: chargeCents,
+                description,
+                metadata: intentMetadata,
+                receipt_email: donorInfo.email,
+              });
+
+              const { error: updateError } = await supabase
+                .from('donations')
+                .update({
+                  donor_name: donorInfo.name,
+                  donor_email: donorInfo.email,
+                  donor_phone: donorInfo.phone || null,
+                  company_name: donorInfo.companyName || null,
+                  amount: chargeAmount,
+                  player_name: donorInfo.playerName || null,
+                  is_anonymous: donorInfo.isAnonymous || false,
+                  message: donorInfo.message || null,
+                  team_type: team,
+                  payment_status: 'pending',
+                  campaign_id: campaignId || null,
+                  event_tag: eventTag || null,
+                  ticket_count: ticketCount ?? null,
+                  ticket_amount: ticketAmount ?? null,
+                  addon_donation: donationAmount ?? null
+                })
+                .eq('id', existing.id);
+
+              if (updateError) throw updateError;
+
+              console.log('Payment intent reused:', reused.id);
+              return {
+                statusCode: 200,
+                headers,
+                body: JSON.stringify({
+                  clientSecret: reused.client_secret,
+                  donationId: existing.id,
+                  paymentIntentId: reused.id,
+                  subscriptionId: null,
+                  customerId: null
+                }),
+              };
+            }
+          }
+        } catch (reuseError) {
+          console.error('Could not reuse open payment, creating a new one:', reuseError.message);
+        }
+      }
+
+      // Create one-time payment intent
+      paymentIntent = await stripe.paymentIntents.create({
+        amount: chargeCents, // cents
+        currency: 'usd',
+        automatic_payment_methods: {
+          enabled: true,
         },
+        description,
+        metadata: intentMetadata,
         receipt_email: donorInfo.email,
       });
     }
@@ -192,7 +312,7 @@ export const handler = async (event, context) => {
       donor_email: donorInfo.email,
       donor_phone: donorInfo.phone || null,
       company_name: donorInfo.companyName || null,
-      amount: amount,
+      amount: chargeAmount,
       donation_type: donationType,
       player_name: donorInfo.playerName || null,
       is_anonymous: donorInfo.isAnonymous || false,
@@ -206,6 +326,8 @@ export const handler = async (event, context) => {
       ticket_amount: ticketAmount ?? null,
       addon_donation: donationAmount ?? null
     };
+    // Set only when known, so event checkouts that do not ask are unchanged.
+    if (team) donationData.team_type = team;
 
     const { data: donation, error: insertError } = await supabase
       .from('donations')
@@ -256,6 +378,7 @@ export const handler = async (event, context) => {
       body: JSON.stringify({
         clientSecret: paymentIntent.client_secret,
         donationId: donation.id,
+        paymentIntentId: paymentIntent.id,
         subscriptionId: subscription ? subscription.id : null,
         customerId: customer ? customer.id : null
       }),

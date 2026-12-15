@@ -2,8 +2,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
 import { Link } from 'react-router-dom';
 import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
-import { useTeamRoster } from '../hooks';
+import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
+import { useDonationModal } from '../contexts/DonationModalContext';
 import { getYearsWithTeamDisplay } from '../utils/dateUtils';
 import { getTeamCoaches } from '../utils/teamQueries';
 import { getAvatarUrl } from '../utils/avatar';
@@ -11,51 +12,42 @@ import type { PlayerWithTeams, CoachWithTeams } from '../types/database';
 import PlayerStatsSection from './PlayerStatsSection';
 import PlayerCardFront from './PlayerCardFront';
 import PlayerCardBack from './PlayerCardBack';
+import CoachCardFront from './CoachCardFront';
+import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
 import { isDevPreview } from '../utils/devPreview';
 import { HMB_EVENT_KEY, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
+import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
+import { playerPath } from '../utils/playerSlug';
 
 const Team = () => {
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithTeams | null>(null);
   const [selectedCoach, setSelectedCoach] = useState<CoachWithTeams | null>(null);
   const [coaches, setCoaches] = useState<CoachWithTeams[]>([]);
   const [coachesLoading, setCoachesLoading] = useState(true);
-  const [flippedCard, setFlippedCard] = useState<string | null>(null);
   const { players, loading, error, refetch } = useTeamRoster();
   const { currentTeam, teamConfig } = useTeam();
+  // A card can open the donation form with its player or coach already named.
+  const { openModal: openDonation } = useDonationModal();
+  // Who has given in honor of each player and coach: badge on the card front,
+  // names in the profile.
+  const supporters = useSupporters();
+  const { isEventVisible, loading: decalsLoading } = useEventVisibility();
+  const decalsOpen = !decalsLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
 
   // Have My Back: while the promotion is switched on, each player's card links
   // to the sign-up with that player chosen, and the profile lists the names
   // going on their shirt. Youth roster only, like the promotion itself.
-  const { isEventVisible, loading: visibilityLoading } = useEventVisibility();
   const hmbOn =
     currentTeam === 'youth' &&
-    !visibilityLoading &&
+    !decalsLoading &&
     (isEventVisible(HMB_EVENT_KEY) || isDevPreview());
   const hmbOpen = hmbOn && !hmbIsClosed();
   const { forPlayer: backersFor } = useHaveMyBackSupporters(hmbOn);
-
-  // Handle card tap on mobile: first tap flips, second tap opens modal
-  const handleCardClick = useCallback((id: string, openModal: () => void) => {
-    const isTouchDevice = window.matchMedia('(hover: none)').matches;
-    if (isTouchDevice) {
-      if (flippedCard === id) {
-        // Second tap — open the modal
-        setFlippedCard(null);
-        openModal();
-      } else {
-        // First tap — flip the card
-        setFlippedCard(id);
-      }
-    } else {
-      // Desktop — click always opens modal (hover handles flip)
-      openModal();
-    }
-  }, [flippedCard]);
 
   // Player cards on a phone are about 165px wide, which puts the stat table on
   // the back at 6px type. So on touch devices a tap does not flip the small
@@ -67,6 +59,16 @@ const Team = () => {
       setZoomedPlayer(player);
     } else {
       setSelectedPlayer(player);
+    }
+  }, []);
+
+  // Coach cards are the same card, so they behave the same way.
+  const [zoomedCoach, setZoomedCoach] = useState<CoachWithTeams | null>(null);
+  const handleCoachClick = useCallback((coach: CoachWithTeams) => {
+    if (window.matchMedia('(hover: none)').matches) {
+      setZoomedCoach(coach);
+    } else {
+      setSelectedCoach(coach);
     }
   }, []);
 
@@ -164,7 +166,7 @@ const Team = () => {
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${player.first_name} ${player.last_name}'s full profile`}
-                  className={`flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent ${flippedCard === `player-${player.id}` ? 'flipped' : ''}`}
+                  className={`flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent`}
                   onClick={() => handlePlayerClick(player)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -178,7 +180,7 @@ const Team = () => {
                   {/* Front — trading card. Captain letter, number and season
                       with the team are all drawn on the card itself. */}
                   <div className="flip-card-front player-card rounded-card shadow-card overflow-hidden">
-                    <PlayerCardFront player={player} />
+                    <PlayerCardFront player={player} supporters={supporters.players[player.id]?.count} />
                   </div>
 
                   {/* Back — card back with the stat table. aria-hidden: the
@@ -187,6 +189,7 @@ const Team = () => {
                       screen readers read the roster twice. */}
                   <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
                     <PlayerCardBack
+                      supporters={supporters.players[player.id]?.count}
                       player={player}
                       seasons={seasonTotals.filter((t) => t.player_id === player.id)}
                     />
@@ -249,10 +252,11 @@ const Team = () => {
             <h3 className="text-2xl md:text-3xl font-bold text-center text-ink mb-4 md:mb-8">
               Our Coaching Staff
             </h3>
-            <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+            {/* Same trading card as the players, at about the same size. */}
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 md:gap-6 lg:gap-8 max-w-4xl mx-auto">
               {coaches.map((coach, index) => (
                 <motion.div
-                  key={index}
+                  key={coach.id ?? index}
                   initial={{ opacity: 0, y: 20 }}
                   whileInView={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5, delay: index * 0.1 }}
@@ -260,8 +264,8 @@ const Team = () => {
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${coach.first_name} ${coach.last_name}'s full profile`}
-                  className={`flip-card h-56 sm:h-64 md:h-72 lg:h-80 w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent ${flippedCard === `coach-${coach.id}` ? 'flipped' : ''}`}
-                  onClick={() => handleCardClick(`coach-${coach.id}`, () => setSelectedCoach(coach))}
+                  className="flip-card aspect-[5/7] w-full cursor-pointer rounded-card focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-surface focus-visible:ring-accent"
+                  onClick={() => handleCoachClick(coach)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       e.preventDefault();
@@ -270,38 +274,14 @@ const Team = () => {
                   }}
                 >
                   <div className="flip-card-inner">
-                    {/* Front — Photo trading card */}
-                    <div className="flip-card-front rounded-card shadow-card overflow-hidden relative ring-1 ring-subtle">
-                      <img
-                        src={getAvatarUrl(coach.image_url, coach.first_name, coach.last_name, '#2C3E50', 320)}
-                        alt={`${coach.first_name} ${coach.last_name}`}
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent pt-16 pb-3 px-3">
-                        <h3 className="text-white font-bold text-sm sm:text-base md:text-lg leading-tight drop-shadow-lg">
-                          {coach.first_name} {coach.last_name}
-                        </h3>
-                        <p className="text-white/80 text-[10px] sm:text-xs mt-1">{coach.role}</p>
-                      </div>
+                    <div className="flip-card-front player-card rounded-card shadow-card overflow-hidden">
+                      <CoachCardFront coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
 
-                    {/* Back — Info. aria-hidden for the same reason as the
-                        player cards: no double announcement. */}
-                    <div aria-hidden="true" className="flip-card-back bg-gradient-to-br from-team-secondary to-team-background rounded-xl shadow-xl p-3 sm:p-4 md:p-6 flex items-center justify-center">
-                      <div className="text-center text-white">
-                        <img
-                          src={getAvatarUrl(coach.image_url, coach.first_name, coach.last_name, '#2C3E50', 128)}
-                          alt={`${coach.first_name} ${coach.last_name}`}
-                          className="w-14 h-14 sm:w-16 sm:h-16 md:w-20 md:h-20 rounded-full mx-auto mb-2 sm:mb-3 border-2 sm:border-3 md:border-4 border-white shadow-lg object-cover"
-                        />
-                        <p className="font-bold text-xs sm:text-sm md:text-lg mb-0.5 sm:mb-1">{coach.first_name} {coach.last_name}</p>
-                        <p className="text-ice-blue mb-1 sm:mb-2 text-[10px] sm:text-xs md:text-sm">{coach.role}</p>
-                        {coach.start_date && (
-                          <p className="text-[10px] sm:text-xs text-yellow-300 mb-1">{getYearsWithTeamDisplay(coach.start_date)}</p>
-                        )}
-                        <p className="text-[10px] sm:text-xs px-1 sm:px-2 line-clamp-2 sm:line-clamp-3">{coach.description}</p>
-                        <p className="text-[10px] sm:text-xs text-yellow-400 mt-1 sm:mt-2">See full profile</p>
-                      </div>
+                    {/* aria-hidden for the same reason as the player cards:
+                        no double announcement. */}
+                    <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
+                      <CoachCardBack coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
                   </div>
                 </motion.div>
@@ -353,21 +333,35 @@ const Team = () => {
               className="player-card relative w-full max-w-[21rem] aspect-[5/7] rounded-card shadow-card overflow-hidden"
             >
               <PlayerCardBack
+                supporters={supporters.players[zoomedPlayer.id]?.count}
                 player={zoomedPlayer}
                 seasons={seasonTotals.filter((t) => t.player_id === zoomedPlayer.id)}
               />
             </motion.div>
-            {hmbOpen && (
-              <Link
-                to={hmbPlayerLink(zoomedPlayer.id)}
-                onClick={(e) => e.stopPropagation()}
-                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-6 py-3 text-sm font-bold text-dark-steel"
+            <div className="flex flex-wrap justify-center gap-3">
+              {hmbOpen && (
+                <Link
+                  to={hmbPlayerLink(zoomedPlayer.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                >
+                  <FaHeart aria-hidden="true" />
+                  Have {zoomedPlayer.first_name}'s back
+                </Link>
+              )}
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const honoree = { name: `${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim(), team: currentTeam };
+                  setZoomedPlayer(null);
+                  openDonation(undefined, undefined, honoree);
+                }}
               >
                 <FaHeart aria-hidden="true" />
-                Have {zoomedPlayer.first_name}'s back
-              </Link>
-            )}
-            <div className="flex gap-3">
+                {supporterAsk(zoomedPlayer.first_name, supporters.players[zoomedPlayer.id]).short}
+              </button>
               <button
                 type="button"
                 className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
@@ -393,6 +387,65 @@ const Team = () => {
       </AnimatePresence>
 
       <AnimatePresence>
+        {zoomedCoach && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${zoomedCoach.first_name} ${zoomedCoach.last_name}, back of card`}
+            className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-black/80 p-6"
+            onClick={() => setZoomedCoach(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.8, rotateY: -90 }}
+              animate={{ scale: 1, rotateY: 0 }}
+              exit={{ scale: 0.8, opacity: 0 }}
+              transition={{ duration: 0.3 }}
+              className="player-card relative w-full max-w-[21rem] aspect-[5/7] rounded-card shadow-card overflow-hidden"
+            >
+              <CoachCardBack coach={zoomedCoach} supporters={zoomedCoach.id ? supporters.coaches[zoomedCoach.id]?.count : 0} />
+            </motion.div>
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const honoree = { name: `Coach ${zoomedCoach.first_name} ${zoomedCoach.last_name}`.trim(), team: currentTeam };
+                  setZoomedCoach(null);
+                  openDonation(undefined, undefined, honoree);
+                }}
+              >
+                <FaHeart aria-hidden="true" />
+                {supporterAsk(zoomedCoach.first_name, zoomedCoach.id ? supporters.coaches[zoomedCoach.id] : undefined).short}
+              </button>
+              <button
+                type="button"
+                className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const coach = zoomedCoach;
+                  setZoomedCoach(null);
+                  setSelectedCoach(coach);
+                }}
+              >
+                Full profile
+              </button>
+              <button
+                type="button"
+                className="rounded-full border border-white/40 px-5 py-2.5 text-sm font-semibold text-white"
+                onClick={() => setZoomedCoach(null)}
+              >
+                Close
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
         {selectedPlayer && (
           <motion.div
             initial={{ opacity: 0 }}
@@ -407,7 +460,7 @@ const Team = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="bg-white rounded-2xl max-w-2xl w-full my-4"
+              className="bg-white text-gray-900 rounded-2xl max-w-2xl w-full my-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative">
@@ -445,6 +498,44 @@ const Team = () => {
                           ))}
                         </div>
                       )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const honoree = { name: `${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), team: currentTeam };
+                          setSelectedPlayer(null);
+                          openDonation(undefined, undefined, honoree);
+                        }}
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <FaHeart aria-hidden="true" />
+                        Donate in honor of {selectedPlayer.first_name}
+                      </button>
+                      {decalsOpen && (
+                        <a
+                          href={decalLinkFor(`${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), selectedPlayer.jersey_number)}
+                          className="mt-4 ml-0 sm:ml-3 inline-flex items-center gap-2 rounded-full border-2 border-white/80 px-5 py-2 text-sm font-bold text-white hover:bg-white hover:text-black transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          Get {selectedPlayer.first_name}'s car decal · ${DECAL_PRICE}
+                        </a>
+                      )}
+                      <a
+                        href={playerPath(selectedPlayer)}
+                        className="mt-3 block text-sm font-semibold text-white underline underline-offset-4 hover:text-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded"
+                      >
+                        Open and share {selectedPlayer.first_name}'s page
+                      </a>
+                      {(() => {
+                        const ask = supporterAsk(selectedPlayer.first_name, supporters.players[selectedPlayer.id]);
+                        return (
+                          <div className="mt-4">
+                            <p className="text-lg md:text-xl font-semibold leading-snug">
+                              {ask.lead}{' '}
+                              {ask.ask && <span className="text-yellow-300">{ask.ask}</span>}
+                            </p>
+                            {ask.thanks && <p className="mt-1 text-sm opacity-90">{ask.thanks}</p>}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>
@@ -538,7 +629,7 @@ const Team = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 40 }}
               transition={{ type: 'spring', damping: 25, stiffness: 300 }}
-              className="bg-white rounded-2xl max-w-2xl w-full my-4"
+              className="bg-white text-gray-900 rounded-2xl max-w-2xl w-full my-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="relative">
@@ -563,6 +654,30 @@ const Team = () => {
                           {selectedCoach.role}
                         </span>
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const honoree = { name: `Coach ${selectedCoach.first_name} ${selectedCoach.last_name}`.trim(), team: currentTeam };
+                          setSelectedCoach(null);
+                          openDonation(undefined, undefined, honoree);
+                        }}
+                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                      >
+                        <FaHeart aria-hidden="true" />
+                        Donate in honor of {selectedCoach.first_name}
+                      </button>
+                      {(() => {
+                        const ask = supporterAsk(`Coach ${selectedCoach.first_name}`, selectedCoach.id ? supporters.coaches[selectedCoach.id] : undefined);
+                        return (
+                          <div className="mt-4">
+                            <p className="text-lg md:text-xl font-semibold leading-snug">
+                              {ask.lead}{' '}
+                              {ask.ask && <span className="text-yellow-300">{ask.ask}</span>}
+                            </p>
+                            {ask.thanks && <p className="mt-1 text-sm opacity-90">{ask.thanks}</p>}
+                          </div>
+                        );
+                      })()}
                     </div>
                   </div>
                 </div>

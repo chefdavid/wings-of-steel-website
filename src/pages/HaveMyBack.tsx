@@ -1,15 +1,33 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
-import { AlertTriangle, CheckCircle, CreditCard, Heart, Loader, Lock, Share2 } from 'lucide-react'
+import { AlertTriangle, Car, Check, CheckCircle, CreditCard, Heart, Loader, Lock, Share2, Trophy } from 'lucide-react'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import type { Stripe } from '@stripe/stripe-js'
 import { stripeService } from '../services/stripe'
 import { trackEvent } from '../utils/analytics'
-import { getTeamPlayers } from '../utils/teamQueries'
-import { getAvatarUrl } from '../utils/avatar'
+import { getTeamCoaches, getTeamPlayers } from '../utils/teamQueries'
+import PlayerCardFront from '../components/PlayerCardFront'
+import CoachCardFront from '../components/CoachCardFront'
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack'
-import type { PlayerWithTeams } from '../types/database'
+import { useDonationGoals } from '../hooks/useDonationGoals'
+import { useEventVisibility } from '../hooks/useEventVisibility'
+import {
+  DECAL_EVENT_KEY,
+  DECAL_PATH,
+  DECAL_PRICE,
+  DECAL_SIZE,
+  decalLinkFor,
+  decalsAreClosed,
+} from '../data/carDecals'
+import {
+  NATIONALS_DATES,
+  NATIONALS_INFO_URL,
+  NATIONALS_PLACE,
+  NATIONALS_TITLES,
+  nationalsIsOver,
+} from '../data/nationals'
+import type { CoachWithTeams, PlayerWithTeams } from '../types/database'
 import {
   HMB_CLOSES_AT,
   HMB_EVENT_TAG,
@@ -39,6 +57,7 @@ const labelClass = 'mb-1 block text-sm font-semibold text-gray-800'
 const legendClass = 'mb-3 text-lg font-bold text-gray-900'
 
 const firstNameOf = (p: PlayerWithTeams) => p.first_name || p.name || 'this player'
+const coachNameOf = (c: CoachWithTeams) => `${c.first_name || ''} ${c.last_name || ''}`.trim() || c.name
 const fullNameOf = (p: PlayerWithTeams) => `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name
 
 function PaymentForm({
@@ -146,13 +165,86 @@ function PaymentForm({
   )
 }
 
+/** One selectable trading card in the "who to back" grid. */
+function PickCard({
+  active,
+  label,
+  caption,
+  onToggle,
+  children,
+}: {
+  active: boolean
+  label: string
+  caption: string
+  onToggle: () => void
+  children: React.ReactNode
+}) {
+  return (
+    <label className="group relative block cursor-pointer">
+      <input type="checkbox" checked={active} onChange={onToggle} aria-label={label} className="peer sr-only" />
+      <div
+        className={`player-card relative aspect-[5/7] w-full overflow-hidden rounded-card shadow-card transition-transform duration-150 peer-focus-visible:ring-4 peer-focus-visible:ring-steel-blue ${
+          active ? 'ring-4 ring-yellow-400' : 'group-hover:-translate-y-1'
+        }`}
+      >
+        {children}
+      </div>
+      {active && (
+        <span className="absolute -right-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-green-600 text-white shadow">
+          <Check size={18} strokeWidth={3} aria-hidden="true" />
+        </span>
+      )}
+      <span
+        className={`mt-1.5 block rounded-full px-2 py-1 text-center text-xs font-bold ${
+          active ? 'bg-yellow-400 text-dark-steel' : 'bg-gray-100 text-gray-700'
+        }`}
+      >
+        {active ? `Backing ${caption}` : `Back ${caption}`}
+      </span>
+    </label>
+  )
+}
+
+function DecalPromo({ href, firstName }: { href: string; firstName: string | null }) {
+  return (
+    <a
+      href={href}
+      className="flex items-center gap-4 rounded-xl border border-gray-200 bg-gray-50 p-4 text-left transition-colors hover:border-steel-blue hover:bg-white"
+    >
+      <img
+        src="/images/car-decal.webp"
+        alt="Wings of Steel car decal: a sled hockey player, a jersey number and the words Sled Hockey"
+        width={96}
+        height={96}
+        loading="lazy"
+        className="h-20 w-20 flex-shrink-0 rounded-lg object-contain"
+      />
+      <span className="flex-1">
+        <span className="block text-base font-bold text-gray-900">
+          {firstName ? `Put ${firstName}'s number on your car` : "Put a player's number on your car"}
+        </span>
+        <span className="mt-0.5 block text-sm text-gray-700">
+          Car decals are ${DECAL_PRICE} each, about {DECAL_SIZE}, with the jersey number you choose. Every decal
+          helps with travel and tournament fees.
+        </span>
+        <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-steel-blue">
+          <Car size={16} aria-hidden="true" />
+          Order a decal
+        </span>
+      </span>
+    </a>
+  )
+}
+
 const HaveMyBack = () => {
   const [searchParams, setSearchParams] = useSearchParams()
   const [players, setPlayers] = useState<PlayerWithTeams[]>([])
   const [playersLoading, setPlayersLoading] = useState(true)
-  const { forPlayer } = useHaveMyBackSupporters()
+  const [coaches, setCoaches] = useState<CoachWithTeams[]>([])
+  const { forPlayer, forCoach } = useHaveMyBackSupporters()
 
-  const [selected, setSelected] = useState<string>('') // player id, ANY_PLAYER or ''
+  // Who the name goes on: 'p:<player id>', 'c:<coach id>' and/or ANY_PLAYER.
+  const [picks, setPicks] = useState<string[]>([])
   const [tierId, setTierId] = useState<SupporterTier>('individual')
   const [supporterName, setSupporterName] = useState('')
   const [email, setEmail] = useState('')
@@ -172,11 +264,32 @@ const HaveMyBack = () => {
   const [shareNote, setShareNote] = useState('')
 
   const closed = hmbIsClosed()
+
+  // Nationals: this season's shirts raise money for the trip. The dollar goal
+  // comes from the campaign goal set in the admin, as on the home page banner.
+  const nationalsOn = !nationalsIsOver()
+  const { activeGoal } = useDonationGoals()
+  const campaign = activeGoal?.goal_type === 'campaign' ? activeGoal : null
+
+  // The decal sale is promoted here while it is switched on and still open.
+  const { isEventVisible, loading: visibilityLoading } = useEventVisibility()
+  const decalsOpen = !visibilityLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed()
   const tier = hmbTier(tierId)!
-  const total = tier.amount + extraGift
-  const player = useMemo(() => players.find((p) => p.id === selected) ?? null, [players, selected])
+  const shirts = picks.length
+  const total = tier.amount * Math.max(shirts, 1) + extraGift
+  const anyPicked = picks.includes(ANY_PLAYER)
+  const pickedPlayers = useMemo(() => players.filter((p) => picks.includes(`p:${p.id}`)), [players, picks])
+  const pickedCoaches = useMemo(() => coaches.filter((c) => picks.includes(`c:${c.id}`)), [coaches, picks])
+  // Set only when exactly one player is chosen: the page then talks about
+  // that player by name (preview, share link, decal).
+  const player = shirts === 1 && pickedPlayers.length === 1 ? pickedPlayers[0] : null
   const backers = player ? forPlayer(player.id) : []
-  const whose = player ? `${firstNameOf(player)}'s` : 'a player\'s'
+  const whose = player ? `${firstNameOf(player)}'s` : 'the'
+  const pickedNames = [
+    ...pickedPlayers.map(fullNameOf),
+    ...pickedCoaches.map((c) => `Coach ${coachNameOf(c)}`),
+    ...(anyPicked ? ['where needed most'] : []),
+  ]
 
   useEffect(() => {
     document.title = 'Have My Back: Back a Player | Wings of Steel Sled Hockey'
@@ -190,6 +303,7 @@ const HaveMyBack = () => {
     getTeamPlayers('youth')
       .then((roster) => setPlayers(roster.filter((p) => p.active !== false)))
       .finally(() => setPlayersLoading(false))
+    getTeamCoaches('youth').then((staff) => setCoaches(staff.filter((c) => !!c.id)))
     // The home page banner links straight to the form; the router does not
     // scroll to a hash by itself.
     if (window.location.hash === '#back-a-player') {
@@ -203,24 +317,37 @@ const HaveMyBack = () => {
   useEffect(() => {
     if (!linkedPlayer || playersLoading) return
     if (players.some((p) => p.id === linkedPlayer)) {
-      setSelected(linkedPlayer)
+      setPicks((current) => (current.includes(`p:${linkedPlayer}`) ? current : [...current, `p:${linkedPlayer}`]))
       document.getElementById('back-a-player')?.scrollIntoView()
     }
   }, [linkedPlayer, playersLoading, players])
+
+  // Same for a coach: ?coach=<id>.
+  const linkedCoach = searchParams.get('coach')
+  useEffect(() => {
+    if (!linkedCoach || !coaches.some((c) => c.id === linkedCoach)) return
+    setPicks((current) => (current.includes(`c:${linkedCoach}`) ? current : [...current, `c:${linkedCoach}`]))
+    document.getElementById('back-a-player')?.scrollIntoView()
+  }, [linkedCoach, coaches])
 
   // Individual supporters nearly always want their own name on the shirt.
   useEffect(() => {
     if (!shirtTouched && tierId === 'individual') setShirtName(supporterName.slice(0, HMB_SHIRT_NAME_MAX))
   }, [supporterName, tierId, shirtTouched])
 
-  const choosePlayer = (id: string) => {
-    setSelected(id)
+  const togglePick = (key: string) => {
+    setPicks((current) => (current.includes(key) ? current.filter((k) => k !== key) : [...current, key]))
+    setFormError('')
+  }
+
+  const pickEveryone = () => {
+    setPicks([...players.map((p) => `p:${p.id}`), ...coaches.map((c) => `c:${c.id}`)])
     setFormError('')
   }
 
   const continueToPayment = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!selected) return setFormError('Choose the player you want to back.')
+    if (shirts === 0) return setFormError('Choose at least one player or coach to back.')
     if (!supporterName.trim()) return setFormError('Enter your name.')
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setFormError('Enter a valid email address.')
     if (!shirtName.trim()) return setFormError('Enter the name to print on the shirt.')
@@ -232,7 +359,9 @@ const HaveMyBack = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          playerId: selected === ANY_PLAYER ? null : selected,
+          backing: picks.map((key) =>
+            key === ANY_PLAYER ? { kind: 'any' } : { kind: key.startsWith('c:') ? 'coach' : 'player', id: key.slice(2) }
+          ),
           tier: tierId,
           shirtName: shirtName.trim(),
           supporterName: supporterName.trim(),
@@ -294,7 +423,7 @@ const HaveMyBack = () => {
   const backAnother = () => {
     setStep('info')
     setClientSecret(null)
-    setSelected('')
+    setPicks([])
     setShirtName('')
     setShirtTouched(false)
     setExtraGift(0)
@@ -327,14 +456,14 @@ const HaveMyBack = () => {
             className="text-white"
           >
             <p className="mb-2 font-sport text-lg uppercase tracking-widest text-yellow-400">
-              Back a player. Support a dream.
+              {nationalsOn ? 'Back a player. Send them to nationals.' : 'Back a player. Support a dream.'}
             </p>
             <h1 className="mb-4 font-sport text-6xl leading-none tracking-wide md:text-7xl">
               Have My <span className="text-yellow-400">Back</span>
             </h1>
             <p className="mb-6 text-lg text-gray-200">
-              Choose the player you want to support. Your name is printed on the back of that player's Have My Back
-              T-shirt, alongside their other supporters.
+              Choose the players and coaches you want to support. Your name is printed on the back of each one's Have
+              My Back T-shirt, alongside their other supporters.
             </p>
 
             <ul className="mb-6 grid gap-3 sm:grid-cols-3">
@@ -347,8 +476,48 @@ const HaveMyBack = () => {
               ))}
             </ul>
 
+            {nationalsOn && (
+              <div className="mb-6 rounded-xl border border-yellow-400/40 bg-dark-steel/60 p-4">
+                <p className="flex items-center gap-2 font-sport text-sm uppercase tracking-widest text-yellow-400">
+                  <Trophy size={18} aria-hidden="true" />
+                  National Champions {NATIONALS_TITLES}
+                </p>
+                <p className="mt-2 font-sport text-3xl leading-none text-white">
+                  Three straight titles. <span className="text-yellow-400">Now they chase four.</span>
+                </p>
+                <p className="mt-1 text-sm text-gray-200">
+                  The title defense is at the USA Hockey Sled
+                  Nationals, {NATIONALS_DATES}, {NATIONALS_PLACE}, and getting every player, sled and family across
+                  the country is the biggest cost of the season
+                  {campaign && (
+                    <>
+                      , and the goal is{' '}
+                      <strong className="text-white">
+                        {new Intl.NumberFormat('en-US', {
+                          style: 'currency',
+                          currency: 'USD',
+                          maximumFractionDigits: 0,
+                        }).format(campaign.target_amount)}
+                      </strong>
+                    </>
+                  )}
+                  .{' '}
+                  <a
+                    href={NATIONALS_INFO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline underline-offset-2 hover:text-yellow-400"
+                  >
+                    Tournament info
+                  </a>
+                </p>
+              </div>
+            )}
+
             <p className="mb-6 text-gray-200">
-              Every dollar pays for ice time, sleds and travel, so that{' '}
+              {nationalsOn
+                ? 'Have My Back helps pay for the trip to nationals, on top of ice time and sleds, so that'
+                : 'Every dollar pays for ice time, sleds and travel, so that'}{' '}
               <strong className="text-yellow-400">no child pays to play</strong>.
               {HMB_CLOSES_AT && (
                 <>
@@ -400,7 +569,11 @@ const HaveMyBack = () => {
                 <strong>{shirtName.trim()}</strong>{' '}
                 {player
                   ? `goes on the back of ${firstNameOf(player)}'s shirt.`
-                  : 'goes on the shirt of a player who needs supporters most. A coach will choose.'}{' '}
+                  : shirts > 1
+                    ? `goes on the back of ${shirts} shirts: ${pickedNames.join(', ')}.`
+                    : pickedCoaches.length === 1
+                      ? `goes on the back of Coach ${coachNameOf(pickedCoaches[0])}'s shirt.`
+                      : 'goes on the shirt of a player who needs supporters most.'}{' '}
                 We sent a receipt to {email.trim()}.
               </p>
               <p className="mt-4 text-gray-700">
@@ -420,76 +593,100 @@ const HaveMyBack = () => {
                   onClick={backAnother}
                   className="rounded-full border border-gray-300 bg-white px-6 py-3 font-semibold text-gray-800 hover:bg-gray-50"
                 >
-                  Back another player
+                  Back someone else
                 </button>
               </div>
               {shareNote && <p className="mt-3 text-sm font-medium text-green-700">{shareNote}</p>}
+              {decalsOpen && (
+                <div className="mt-8 border-t border-gray-200 pt-6">
+                  <DecalPromo
+                    href={player ? decalLinkFor(fullNameOf(player), player.jersey_number) : `${DECAL_PATH}#order`}
+                    firstName={player ? firstNameOf(player) : null}
+                  />
+                </div>
+              )}
             </div>
           ) : (
             <>
               <form onSubmit={continueToPayment} className="grid gap-8" noValidate>
-                <h2 className="text-3xl font-bold text-gray-900">Back a player</h2>
+                <h2 className="text-3xl font-bold text-gray-900">Back a player or coach</h2>
 
                 <fieldset disabled={locked}>
-                  <legend className={legendClass}>1. Choose a player</legend>
+                  <legend className={legendClass}>1. Choose who to back</legend>
+                  <p className="-mt-2 mb-4 text-sm text-gray-700">
+                    Tap one card or as many as you like. Your name goes on each shirt you choose.
+                  </p>
                   {playersLoading ? (
                     <p className="text-gray-600">Loading the roster</p>
                   ) : (
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-                      {players.map((p) => {
-                        const active = selected === p.id
-                        return (
-                          <label
+                    <>
+                      <h3 className="mb-2 font-sport text-xl tracking-wide text-dark-steel">Players</h3>
+                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                        {players.map((p) => (
+                          <PickCard
                             key={p.id}
-                            className={`cursor-pointer rounded-xl border-2 p-2 text-center transition-colors focus-within:ring-2 focus-within:ring-steel-blue ${
-                              active ? 'border-yellow-500 bg-yellow-50' : 'border-gray-200 bg-white hover:border-gray-400'
-                            }`}
+                            active={picks.includes(`p:${p.id}`)}
+                            label={`Back ${fullNameOf(p)}`}
+                            caption={firstNameOf(p)}
+                            onToggle={() => togglePick(`p:${p.id}`)}
                           >
-                            <input
-                              type="radio"
-                              name="hmb-player"
-                              value={p.id}
-                              checked={active}
-                              onChange={() => choosePlayer(p.id)}
-                              className="sr-only"
-                            />
-                            <img
-                              src={getAvatarUrl(p.image_url, p.first_name, p.last_name, '#14267F', 96)}
-                              alt=""
-                              loading="lazy"
-                              width={96}
-                              height={96}
-                              className="mx-auto mb-1 aspect-square w-full max-w-[5.5rem] rounded-lg object-cover object-top"
-                            />
-                            <span className="block text-sm font-bold leading-tight text-gray-900">
-                              {p.first_name}
-                            </span>
-                            <span className="block text-xs leading-tight text-gray-700">
-                              {p.last_name}
-                              {p.jersey_number ? ` #${p.jersey_number}` : ''}
-                            </span>
-                          </label>
-                        )
-                      })}
-                    </div>
+                            <PlayerCardFront player={p} supporters={forPlayer(p.id).length} />
+                          </PickCard>
+                        ))}
+                      </div>
+                      {coaches.length > 0 && (
+                        <>
+                          <h3 className="mb-2 mt-6 font-sport text-xl tracking-wide text-dark-steel">Coaches</h3>
+                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                            {coaches.map((c) => (
+                              <PickCard
+                                key={c.id}
+                                active={picks.includes(`c:${c.id}`)}
+                                label={`Back Coach ${coachNameOf(c)}`}
+                                caption={`Coach ${c.first_name || c.name}`}
+                                onToggle={() => togglePick(`c:${c.id}`)}
+                              >
+                                <CoachCardFront coach={c} supporters={forCoach(c.id).length} />
+                              </PickCard>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      <div className="mt-4 flex flex-wrap gap-2">
+                        <button
+                          type="button"
+                          onClick={pickEveryone}
+                          className="rounded-full border-2 border-dark-steel bg-white px-4 py-2 text-sm font-bold text-dark-steel hover:bg-gray-50"
+                        >
+                          Back the whole team
+                        </button>
+                        {picks.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setPicks([])}
+                            className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+                          >
+                            Clear
+                          </button>
+                        )}
+                      </div>
+                    </>
                   )}
                   <label
                     className={`mt-3 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-steel-blue ${
-                      selected === ANY_PLAYER ? 'border-yellow-500 bg-yellow-50' : 'border-gray-200 bg-white hover:border-gray-400'
+                      anyPicked ? 'border-yellow-500 bg-yellow-50' : 'border-gray-200 bg-white hover:border-gray-400'
                     }`}
                   >
                     <input
-                      type="radio"
-                      name="hmb-player"
-                      value={ANY_PLAYER}
-                      checked={selected === ANY_PLAYER}
-                      onChange={() => choosePlayer(ANY_PLAYER)}
+                      type="checkbox"
+                      checked={anyPicked}
+                      onChange={() => togglePick(ANY_PLAYER)}
                       className="mt-1 h-4 w-4 accent-yellow-500"
                     />
                     <span>
                       <span className="block font-bold text-gray-900">Wherever it is needed most</span>
                       <span className="block text-sm text-gray-700">
-                        A coach puts your name on the shirt of a player who has fewer supporters.
+                        We put your name on the shirt of a player who has fewer supporters.
                       </span>
                     </span>
                   </label>
@@ -602,7 +799,7 @@ const HaveMyBack = () => {
                       onChange={(e) => setShowOnSite(e.target.checked)}
                       className="mt-0.5 h-4 w-4 accent-yellow-500"
                     />
-                    <span>Also list this name on the player's card on wingsofsteel.org</span>
+                    <span>Also list this name on wingsofsteel.org next to who you back</span>
                   </label>
                 </fieldset>
 
@@ -651,8 +848,11 @@ const HaveMyBack = () => {
 
                 <div className="flex items-center justify-between rounded-xl bg-gray-100 px-4 py-3">
                   <p className="text-sm text-gray-800">
-                    <strong>{tier.label}</strong>
-                    {player ? `, backing ${fullNameOf(player)}` : selected === ANY_PLAYER ? ', where needed most' : ''}
+                    <strong>
+                      {shirts > 1 ? `${shirts} shirts x $${tier.amount}` : tier.label}
+                    </strong>
+                    {shirts > 0 && shirts <= 3 && `, backing ${pickedNames.join(', ')}`}
+                    {shirts > 3 && `, ${tier.label}`}
                     {extraGift > 0 && ` + $${extraGift} gift`}
                   </p>
                   <p className="font-sport text-3xl leading-none text-dark-steel">${total}</p>
@@ -706,6 +906,21 @@ const HaveMyBack = () => {
             </>
           )}
         </div>
+
+        {decalsOpen && step !== 'success' && (
+          <div
+            className="mx-auto mt-6 max-w-3xl rounded-2xl bg-white p-4 text-gray-900 shadow-2xl md:p-5"
+            style={{ colorScheme: 'light' }}
+          >
+            <p className="mb-3 text-sm font-semibold uppercase tracking-wider text-gray-600">
+              Another way to back the team
+            </p>
+            <DecalPromo
+              href={player ? decalLinkFor(fullNameOf(player), player.jersey_number) : `${DECAL_PATH}#order`}
+              firstName={player ? firstNameOf(player) : null}
+            />
+          </div>
+        )}
       </section>
     </div>
   )

@@ -25,6 +25,11 @@
 [functions."sync-pending-payments-daily"]
   schedule = "@daily"
 
+# Once an hour, email people who started a general donation and did not finish.
+# One reminder per person. See netlify/lib/donationReminderCore.js.
+[functions."donation-reminder"]
+  schedule = "@hourly"
+
 # SPA fallback — serves index.html for routes without prerendered files
 [[redirects]]
   from = "/*"

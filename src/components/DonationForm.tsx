@@ -1,10 +1,16 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
 import { motion } from 'framer-motion';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { stripeService } from '../services/stripe';
 import { useDonationGoals } from '../hooks/useDonationGoals';
 import { useTeamRoster } from '../hooks/useTeamRoster';
+import { TeamContext } from '../contexts/URLTeamContext';
+import type { TeamType } from '../types/team';
+import type { DonationHonoree } from '../contexts/DonationModalContext';
 import DonationProgressBar from './DonationProgressBar';
+import ShareGift from './ShareGift';
+import { useEventVisibility } from '../hooks/useEventVisibility';
+import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { Loader, CreditCard, CheckCircle, Lock } from 'lucide-react';
 
 interface DonorInfo {
@@ -23,14 +29,28 @@ interface DonationFormProps {
   initialAmount?: number;
   eventTag?: string;
   embedded?: boolean;
+  /** Opened from a roster card: the gift starts in honor of this person. */
+  honoree?: DonationHonoree;
 }
 
 const PRESET_AMOUNTS = [5, 10, 25, 50, 100];
+const DEFAULT_GIFT = 50;
+
+// Estimate of the card fee (2.9% + $0.30), used for the "cover the fee" top-up.
+// Keep in step with CARD_FEE_* in netlify/functions/create-donation-payment.js,
+// which recomputes the total itself and does not trust this one.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+
+// Total that leaves the nonprofit with the full gift after the card fee.
+const totalCoveringFee = (gift: number) =>
+  Math.round(((Math.round(gift * 100) + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE))) / 100;
 
 // Payment form component that uses Stripe hooks (must be inside Elements provider)
 function PaymentForm({
   donorInfo,
   displayAmount,
+  chargeAmount,
   loading,
   setLoading,
   error,
@@ -38,9 +58,13 @@ function PaymentForm({
   setStep,
   onSuccess,
   embedded,
+  giftTeam,
 }: {
+  giftTeam: TeamType | null;
   donorInfo: DonorInfo;
   displayAmount: number;
+  /** What the card is charged: the gift, plus the fee when the donor covers it. */
+  chargeAmount: number;
   loading: boolean;
   setLoading: (loading: boolean) => void;
   error: string;
@@ -130,9 +154,26 @@ function PaymentForm({
           <span className={`${subtextColor} font-medium`}>Donation Amount</span>
           <span className="text-yellow-400 font-sport text-xl">${displayAmount.toFixed(2)}</span>
         </div>
+        {chargeAmount > displayAmount && (
+          <>
+            <div className={`flex justify-between text-sm ${subtextColor} mb-1`}>
+              <span>Card fee</span>
+              <span>${(chargeAmount - displayAmount).toFixed(2)}</span>
+            </div>
+            <div className={`flex justify-between font-semibold ${textColor}`}>
+              <span>Total{donorInfo.isRecurring ? ' per month' : ''}</span>
+              <span>${chargeAmount.toFixed(2)}</span>
+            </div>
+          </>
+        )}
         {donorInfo.isRecurring && (
           <div className={`text-xs ${subtextColor} mt-1`}>
             This will be charged monthly. You can cancel anytime.
+          </div>
+        )}
+        {giftTeam && (
+          <div className={`text-xs ${subtextColor} mt-1`}>
+            For the {giftTeam === 'adult' ? 'Adult Team' : 'Youth Team'}
           </div>
         )}
         {donorInfo.playerName && (
@@ -172,7 +213,7 @@ function PaymentForm({
           ) : (
             <>
               <CreditCard className="w-5 h-5" />
-              Complete Donation - ${displayAmount.toFixed(2)}
+              Donate ${chargeAmount.toFixed(2)}{donorInfo.isRecurring ? '/mo' : ''}
             </>
           )}
         </button>
@@ -181,7 +222,7 @@ function PaymentForm({
   );
 }
 
-function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: DonationFormProps & { stripePromise?: any }) {
+function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honoree }: DonationFormProps & { stripePromise?: any }) {
   const { activeGoal } = useDonationGoals();
 
   // Try to get players, but don't fail if URLTeamProvider is not available
@@ -193,11 +234,15 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
     console.log('Player roster not available (URLTeamProvider not found), continuing without player dropdown');
   }
 
+  const isGeneralDonation = !eventTag || eventTag === 'general-donation';
   const [stripePromise, setStripePromise] = useState<any>(null);
-  const [amount, setAmount] = useState<number>(initialAmount || 25);
+  const [amount, setAmount] = useState<number>(initialAmount || (isGeneralDonation ? DEFAULT_GIFT : 25));
   const [customAmount, setCustomAmount] = useState<string>('');
   const [isCustom, setIsCustom] = useState(false);
-  const [success, setSuccess] = useState(false);
+  // Dev only: /donate?previewThanks=1 shows the thank-you screen without paying.
+  const [success, setSuccess] = useState(
+    () => import.meta.env.DEV && new URLSearchParams(window.location.search).has('previewThanks')
+  );
 
   // Update amount when initialAmount changes
   useEffect(() => {
@@ -218,18 +263,41 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
   const [error, setError] = useState('');
   const [step, setStep] = useState<'info' | 'payment'>('info');
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+  // The open one-time payment from the first Continue, sent back on the next
+  // one so the server updates it instead of creating a second.
+  const [openPayment, setOpenPayment] = useState<{ donationId: string; paymentIntentId: string } | null>(null);
   const [donorInfo, setDonorInfo] = useState<DonorInfo>({
     name: '',
     email: '',
     phone: '',
     companyName: '',
-    playerName: '',
+    playerName: honoree?.name ?? '',
     isAnonymous: false,
     message: '',
     isRecurring: false,
   });
-  const [playerSearch, setPlayerSearch] = useState('');
+  // Pre-ticked; the donor can untick it. General donations only.
+  const [coverFee, setCoverFee] = useState(true);
+  const [playerSearch, setPlayerSearch] = useState(honoree?.name ?? '');
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
+
+  // Which team a plain donation is for. Asked only on general donations: an
+  // event checkout already says what the money is for. It starts on the team
+  // whose pages the donor is on, and on youth when that is not known. Read from the context
+  // directly because the form also renders outside the team provider.
+  const siteTeam = useContext(TeamContext)?.currentTeam ?? null;
+  const [teamType, setTeamType] = useState<TeamType | null>(siteTeam ?? 'youth');
+  // Set when the donor picks a player from the roster list: the gift then
+  // follows that player's team and the team question is not shown.
+  const [rosterPlayerTeam, setRosterPlayerTeam] = useState<TeamType | null>(honoree?.team ?? null);
+  const giftTeam: TeamType | null = isGeneralDonation ? rosterPlayerTeam ?? teamType : null;
+
+  const { isEventVisible, loading: decalsLoading } = useEventVisibility();
+  const decalsOpen = !decalsLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed();
+  // After a gift for a player, offer that player's car decal while the sale is on.
+  const honoredPlayer = players.find(
+    (p) => `${p.first_name || ''} ${p.last_name || ''}`.trim().toLowerCase() === donorInfo.playerName.trim().toLowerCase() && donorInfo.playerName.trim() !== ''
+  );
 
   // Filter players based on search
   const filteredPlayers = players.filter(player => {
@@ -276,6 +344,11 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
       return;
     }
 
+    if (isGeneralDonation && !giftTeam) {
+      setError('Please choose the youth team or the adult team for your gift');
+      return;
+    }
+
     setError('');
     setLoading(true);
 
@@ -295,10 +368,15 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             isAnonymous: donorInfo.isAnonymous,
             message: donorInfo.message || undefined,
           },
+          coverFee: isGeneralDonation && coverFee,
           donationType: donorInfo.isRecurring ? 'recurring' : 'one-time',
           isRecurring: donorInfo.isRecurring,
           campaignId: activeGoal?.goal_id || null,
           eventTag: eventTag || null,
+          teamType: giftTeam,
+          ...(!donorInfo.isRecurring && openPayment
+            ? { existingDonationId: openPayment.donationId, existingPaymentIntentId: openPayment.paymentIntentId }
+            : {}),
         }),
       });
 
@@ -309,6 +387,12 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
       }
 
       setClientSecret(data.clientSecret);
+      // Monthly gifts are never reused; a monthly attempt also drops any one-time one.
+      setOpenPayment(
+        !donorInfo.isRecurring && data.donationId && data.paymentIntentId
+          ? { donationId: data.donationId, paymentIntentId: data.paymentIntentId }
+          : null
+      );
       setStep('payment');
     } catch (err: any) {
       console.error('Error creating payment intent:', err);
@@ -319,12 +403,16 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
   };
 
   const handleSuccess = () => {
+    setOpenPayment(null);
     setSuccess(true);
     onSuccess?.();
   };
 
   const currentAmount = isCustom && customAmount ? parseFloat(customAmount) : amount;
   const displayAmount = currentAmount > 0 ? currentAmount : amount;
+  const feeApplies = isGeneralDonation && coverFee;
+  const chargeAmount = feeApplies ? totalCoveringFee(displayAmount) : displayAmount;
+  const feeAmount = chargeAmount - displayAmount;
 
   // Embedded vs modal color scheme
   const textColor = embedded ? 'text-gray-900' : 'text-white';
@@ -335,7 +423,8 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
   const inputPlaceholder = embedded ? 'placeholder-gray-400' : 'placeholder-gray-400';
   const focusBorder = 'focus:border-yellow-400 focus:ring-2 focus:ring-yellow-400/50';
   const presetBase = embedded ? 'border-gray-300 bg-white text-gray-900 hover:border-yellow-400' : 'border-steel-blue bg-dark-steel text-white hover:border-yellow-400';
-  const presetActive = 'border-yellow-400 bg-yellow-400/30 text-yellow-400';
+  // Solid yellow with black text: yellow text on a pale yellow tint was unreadable.
+  const presetActive = 'border-yellow-400 bg-yellow-400 text-black';
   const checkboxBg = embedded ? 'bg-white border-gray-300' : 'bg-steel-gray/30 border-steel-blue';
   const dropdownBg = embedded ? 'bg-white border-gray-300' : 'bg-dark-steel border-steel-blue';
   const dropdownHover = embedded ? 'hover:bg-gray-100' : 'hover:bg-steel-blue/30';
@@ -357,6 +446,18 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
         <p className={embedded ? 'text-gray-600' : 'text-gray-300'}>
           Your donation has been processed successfully. A receipt has been sent to your email.
         </p>
+        {isGeneralDonation && (
+          <ShareGift honoreeName={donorInfo.playerName} team={giftTeam} embedded={embedded} />
+        )}
+        {isGeneralDonation && decalsOpen && honoredPlayer && (
+          <a
+            href={decalLinkFor(`${honoredPlayer.first_name} ${honoredPlayer.last_name}`.trim(), honoredPlayer.jersey_number)}
+            className={`mt-5 block rounded-lg border-2 border-yellow-400 px-4 py-3 text-sm font-semibold ${embedded ? 'text-gray-900 hover:bg-yellow-50' : 'text-white hover:bg-white/10'} transition-colors`}
+          >
+            Want {honoredPlayer.first_name}'s number on your car?{' '}
+            <span className="text-yellow-500">Get the decal · ${DECAL_PRICE}</span>
+          </a>
+        )}
       </div>
     );
   }
@@ -426,6 +527,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             {PRESET_AMOUNTS.map((preset) => (
               <button
                 key={preset}
+                aria-pressed={amount === preset && !isCustom}
                 onClick={() => handleAmountSelect(preset)}
                 className={`p-2 md:p-3 rounded-lg border-2 transition-all ${
                   amount === preset && !isCustom
@@ -438,6 +540,36 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             ))}
           </div>
 
+          {/* General gifts: a clear once/monthly choice. Events keep the plain checkbox. */}
+          {isGeneralDonation && (
+            <fieldset>
+              <legend className="sr-only">How often</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  [false, 'Give once'],
+                  [true, 'Give monthly'],
+                ] as const).map(([monthly, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={donorInfo.isRecurring === monthly}
+                    onClick={() => handleDonorInfoChange('isRecurring', monthly)}
+                    className={`p-3 rounded-lg border-2 font-semibold transition-all ${
+                      donorInfo.isRecurring === monthly ? presetActive : presetBase
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {donorInfo.isRecurring && (
+                <p className="text-yellow-400 text-sm font-semibold mt-2">
+                  A monthly gift keeps a player on the ice all season.
+                </p>
+              )}
+            </fieldset>
+          )}
+
           <div className="flex gap-2 items-center">
             <input
               type="number"
@@ -446,21 +578,26 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
               value={customAmount}
               onChange={(e) => handleCustomAmount(e.target.value)}
               placeholder="Custom amount"
+              aria-label="Custom amount"
               className={`flex-1 px-4 py-2 ${inputBg} border-2 ${inputBorder} rounded-lg ${inputText} ${inputPlaceholder} focus:outline-none ${focusBorder}`}
             />
-            <label className={`flex items-center gap-2 text-sm ${subtextColor} whitespace-nowrap`}>
-              <input
-                type="checkbox"
-                checked={donorInfo.isRecurring}
-                onChange={(e) => handleDonorInfoChange('isRecurring', e.target.checked)}
-                className={`w-5 h-5 text-yellow-400 ${checkboxBg} rounded`}
-              />
-              Monthly
-            </label>
+            {!isGeneralDonation && (
+              <label className={`flex items-center gap-2 text-sm ${subtextColor} whitespace-nowrap`}>
+                <input
+                  type="checkbox"
+                  checked={donorInfo.isRecurring}
+                  onChange={(e) => handleDonorInfoChange('isRecurring', e.target.checked)}
+                  className={`w-5 h-5 text-yellow-400 ${checkboxBg} rounded`}
+                />
+                Monthly
+              </label>
+            )}
           </div>
-          <p className={`${subtextColor} text-xs -mt-2`}>
-            One-time donations are selected by default. Choose monthly to support the team every month.
-          </p>
+          {!isGeneralDonation && (
+            <p className={`${subtextColor} text-xs -mt-2`}>
+              One-time donations are selected by default. Choose monthly to support the team every month.
+            </p>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -530,6 +667,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
                 onChange={(e) => {
                   setPlayerSearch(e.target.value);
                   handleDonorInfoChange('playerName', e.target.value);
+                  setRosterPlayerTeam(null);
                   setShowPlayerDropdown(true);
                 }}
                 onFocus={() => setShowPlayerDropdown(true)}
@@ -548,6 +686,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
                         onClick={() => {
                           handleDonorInfoChange('playerName', fullName);
                           setPlayerSearch(fullName);
+                          setRosterPlayerTeam(siteTeam);
                           setShowPlayerDropdown(false);
                         }}
                         className={`w-full text-left px-4 py-2 ${dropdownHover} ${dropdownText} text-sm border-b ${dropdownDivider} last:border-0 transition-colors`}
@@ -562,9 +701,40 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             {donorInfo.playerName && (
               <p className={`text-xs ${subtextColor} mt-1`}>
                 Donating in honor of: <span className="text-yellow-400 font-semibold">{donorInfo.playerName}</span>
+                <span className="block mt-1">
+                  Your first name and last initial will show on their card as a supporter. Tick
+                  &ldquo;Make this donation anonymous&rdquo; below to be counted without your name.
+                </span>
               </p>
             )}
           </div>
+
+          {/* Team choice: shown for a plain gift that is not tied to a roster player. */}
+          {isGeneralDonation && !rosterPlayerTeam && (
+            <fieldset>
+              <legend className={`block text-sm font-medium ${subtextColor} mb-2`}>
+                Which team is your gift for? <span className="text-yellow-400">*</span>
+              </legend>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['youth', 'Youth Team'],
+                  ['adult', 'Adult Team'],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={teamType === value}
+                    onClick={() => setTeamType(value)}
+                    className={`p-3 rounded-lg border-2 font-semibold transition-all ${
+                      teamType === value ? presetActive : presetBase
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+          )}
 
           <div>
             <label className={`block text-sm font-medium ${subtextColor} mb-2`}>
@@ -598,6 +768,26 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             </div>
           )}
 
+          {isGeneralDonation && (
+            <div className="flex items-start gap-2">
+              <input
+                type="checkbox"
+                id={`cover-fee-${embedded ? 'embedded' : 'modal'}`}
+                checked={coverFee}
+                onChange={(e) => setCoverFee(e.target.checked)}
+                className={`w-5 h-5 mt-0.5 text-yellow-400 ${checkboxBg} rounded focus:ring-2 focus:ring-yellow-400/50 cursor-pointer`}
+              />
+              <label htmlFor={`cover-fee-${embedded ? 'embedded' : 'modal'}`} className={`${subtextColor} text-sm cursor-pointer`}>
+                Add ${feeAmount.toFixed(2)} to cover the card fee, so Wings of Steel receives the full ${displayAmount.toFixed(2)}
+                {coverFee && (
+                  <span className={`block font-semibold ${textColor}`}>
+                    You will be charged ${chargeAmount.toFixed(2)}{donorInfo.isRecurring ? ' each month' : ''}.
+                  </span>
+                )}
+              </label>
+            </div>
+          )}
+
           <button
             onClick={handleInfoNext}
             disabled={loading}
@@ -609,7 +799,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
                 Processing...
               </>
             ) : (
-              `Continue to Payment - $${displayAmount.toFixed(2)}${donorInfo.isRecurring ? '/mo' : ''}`
+              `Continue to Payment - $${chargeAmount.toFixed(2)}${donorInfo.isRecurring ? '/mo' : ''}`
             )}
           </button>
           <p className={`text-center ${embedded ? 'text-gray-500' : 'text-gray-500'} text-xs mt-2 flex items-center justify-center gap-1`}>
@@ -641,6 +831,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
           <PaymentForm
             donorInfo={donorInfo}
             displayAmount={displayAmount}
+            chargeAmount={chargeAmount}
             loading={loading}
             setLoading={setLoading}
             error={error}
@@ -648,6 +839,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
             setStep={setStep}
             onSuccess={handleSuccess}
             embedded={embedded}
+            giftTeam={giftTeam}
           />
         </Elements>
       )}
@@ -664,13 +856,14 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded }: Don
 }
 
 // Main export - self-contained with Stripe provider
-const DonationFormComponent = ({ onSuccess, initialAmount, eventTag, embedded }: DonationFormProps) => {
+const DonationFormComponent = ({ onSuccess, initialAmount, eventTag, embedded, honoree }: DonationFormProps) => {
   return (
     <DonationFormInner
       onSuccess={onSuccess}
       initialAmount={initialAmount}
       eventTag={eventTag}
       embedded={embedded}
+      honoree={honoree}
     />
   );
 };

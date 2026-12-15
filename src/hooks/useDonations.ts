@@ -17,6 +17,8 @@ export interface Donation {
   payment_status: 'pending' | 'succeeded' | 'failed' | 'canceled';
   campaign_id: string | null;
   event_tag: string | null;
+  /** Team the gift is for. NULL = the checkout did not ask. */
+  team_type: 'youth' | 'adult' | null;
   created_at: string;
   updated_at: string;
 }

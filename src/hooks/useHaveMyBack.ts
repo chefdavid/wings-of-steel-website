@@ -6,6 +6,7 @@ import type { SupporterTier } from '../data/haveMyBack'
 export interface HaveMyBackSupporter {
   id: string
   player_id: string | null
+  coach_id: string | null
   shirt_name: string
   supporter_tier: SupporterTier | null
   created_at: string
@@ -30,7 +31,7 @@ export function useHaveMyBackSupporters(enabled = true) {
     setLoading(true)
     supabase
       .from('have_my_back_supporters')
-      .select('id, player_id, shirt_name, supporter_tier, created_at')
+      .select('id, player_id, coach_id, shirt_name, supporter_tier, created_at')
       .order('created_at', { ascending: true })
       .then(({ data, error }) => {
         if (cancelled) return
@@ -45,5 +46,7 @@ export function useHaveMyBackSupporters(enabled = true) {
 
   const forPlayer = (playerId: string) => supporters.filter((s) => s.player_id === playerId)
 
-  return { supporters, forPlayer, loading }
+  const forCoach = (coachId: string) => supporters.filter((s) => s.coach_id === coachId)
+
+  return { supporters, forPlayer, forCoach, loading }
 }

@@ -2,7 +2,8 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 
 // Have My Back checkout: a supporter pays to have a name printed on the back
-// of one player's "Have My Back" T-shirt.
+// of a player's or coach's "Have My Back" T-shirt. One payment can back
+// several people: the price is the tier amount for each shirt.
 //
 // Kept apart from create-donation-payment on purpose. That function trusts the
 // amount the browser sends; here the price is fixed by the tier, so the amount,
@@ -20,6 +21,9 @@ const TIERS = {
 };
 const SHIRT_NAME_MAX = 30;
 const MAX_EXTRA_GIFT = 5000;
+// Most shirts in one payment. The whole youth roster and staff fit.
+const MAX_BACKINGS = 40;
+const NEEDED_MOST = 'Where needed most';
 // Set to an ISO date-time to stop taking names once the shirts go to print.
 const CLOSES_AT = null;
 // Only these rosters are in the promotion.
@@ -95,34 +99,71 @@ export const handler = async (event) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  // Who to back: [{ kind: 'player' | 'coach' | 'any', id }]. The older single
+  // `playerId` field still works (null meant "wherever it is needed most").
+  const asked = Array.isArray(payload.backing)
+    ? payload.backing
+    : [payload.playerId ? { kind: 'player', id: payload.playerId } : { kind: 'any' }];
+  const playerIds = [];
+  const coachIds = [];
+  let anyAsked = false;
+  for (const item of asked) {
+    if (item?.kind === 'any') anyAsked = true;
+    else if (item?.kind === 'player' && isUuid(item.id)) { if (!playerIds.includes(item.id)) playerIds.push(item.id); }
+    else if (item?.kind === 'coach' && isUuid(item.id)) { if (!coachIds.includes(item.id)) coachIds.push(item.id); }
+    else return reply(400, { error: 'Choose who you want to back.' });
+  }
+  const shirts = playerIds.length + coachIds.length + (anyAsked ? 1 : 0);
+  if (shirts === 0) return reply(400, { error: 'Choose who you want to back.' });
+  if (shirts > MAX_BACKINGS) return reply(400, { error: `Choose up to ${MAX_BACKINGS} people in one payment.` });
+
   try {
-    // The player comes from the roster, never from the browser: a made-up id
-    // or name must not reach Stripe or the shirt list. No playerId means
-    // "wherever it is needed most" and a coach assigns it later.
-    let player = null;
-    if (payload.playerId != null && payload.playerId !== '') {
-      if (!isUuid(payload.playerId)) return reply(400, { error: 'Choose a player.' });
+    // Everyone comes from the roster and the staff list, never from the
+    // browser: a made-up id or name must not reach Stripe or the shirt list.
+    let players = [];
+    if (playerIds.length) {
       const { data, error } = await supabase
         .from('player_team_details')
         .select('id, first_name, last_name, team_jersey_number, jersey_number, team_type')
-        .eq('id', payload.playerId)
-        .in('team_type', TEAMS)
-        .limit(1);
+        .in('id', playerIds)
+        .in('team_type', TEAMS);
       if (error) throw error;
-      if (!data || data.length === 0) return reply(400, { error: 'That player is not on the roster. Choose another.' });
-      player = data[0];
+      // The view has one row per team a player is on.
+      players = playerIds.map((id) => (data || []).find((row) => row.id === id));
+      if (players.some((row) => !row)) {
+        return reply(400, { error: 'One of those players is not on the roster. Choose again.' });
+      }
+    }
+    let coaches = [];
+    if (coachIds.length) {
+      const { data, error } = await supabase.from('coaches').select('id, first_name, last_name, name').in('id', coachIds);
+      if (error) throw error;
+      coaches = coachIds.map((id) => (data || []).find((row) => row.id === id));
+      if (coaches.some((row) => !row)) {
+        return reply(400, { error: 'One of those coaches is not on the staff list. Choose again.' });
+      }
     }
 
-    const playerName = player ? `${player.first_name || ''} ${player.last_name || ''}`.trim() : '';
-    const jersey = player ? player.team_jersey_number || player.jersey_number : null;
-    const playerLabel = player ? `${jersey ? `#${jersey} ` : ''}${playerName}` : 'Where needed most';
-    const amount = tier.amount + extraGift;
+    const nameOf = (row) => `${row.first_name || ''} ${row.last_name || ''}`.trim() || row.name || '';
+    const labels = [
+      ...players.map((row) => {
+        const jersey = row.team_jersey_number || row.jersey_number;
+        return `${jersey ? `#${jersey} ` : ''}${nameOf(row)}`;
+      }),
+      ...coaches.map((row) => `Coach ${nameOf(row)}`),
+      ...(anyAsked ? [NEEDED_MOST] : []),
+    ];
+    // What the emails and the donation admin show under "Backing". The exact
+    // list is in have_my_back_backings.
+    const backingSummary = labels.join('; ');
+    const amount = tier.amount * shirts + extraGift;
 
     // The description is what shows on the Stripe dashboard and the payout
     // report, so it names the event first.
-    const description =
-      `${EVENT_LABEL} - $${tier.amount} ${tier.label} - backing ${playerLabel}` +
-      `${extraGift > 0 ? ` + $${extraGift} extra gift` : ''} - Wings of Steel`;
+    const description = (
+      `${EVENT_LABEL} - ${shirts} x $${tier.amount} ${tier.label} - backing ${labels.join(', ')}` +
+      `${extraGift > 0 ? ` + $${extraGift} extra gift` : ''} - Wings of Steel`
+    ).slice(0, 900);
 
     const paymentIntent = await stripe.paymentIntents.create({
       amount: amount * 100,
@@ -138,9 +179,8 @@ export const handler = async (event) => {
         event_name: EVENT_LABEL,
         supporter_tier: payload.tier,
         shirt_name: shirtName,
-        player_id: player ? player.id : '',
-        player_name: playerName || 'Where needed most',
-        player_jersey: jersey ? String(jersey) : '',
+        shirts: String(shirts),
+        backing: backingSummary.slice(0, 480),
         donor_name: supporterName,
         donor_email: email,
         donor_phone: phone,
@@ -159,13 +199,12 @@ export const handler = async (event) => {
         company_name: payload.tier === 'business' ? shirtName : null,
         amount,
         donation_type: 'one-time',
-        player_name: playerName || null,
+        player_name: backingSummary,
         is_anonymous: false,
         stripe_payment_intent_id: paymentIntent.id,
         payment_status: 'pending',
         event_tag: EVENT_TAG,
         addon_donation: extraGift > 0 ? extraGift : null,
-        player_id: player ? player.id : null,
         supporter_tier: payload.tier,
         shirt_name: shirtName,
         show_on_site: showOnSite,
@@ -173,10 +212,22 @@ export const handler = async (event) => {
       .select('id')
       .single();
 
-    if (insertError) {
+    // One row per shirt. If these do not save, undo the payment row too.
+    let backingError = null;
+    if (!insertError) {
+      const rows = [
+        ...players.map((row) => ({ donation_id: donation.id, player_id: row.id })),
+        ...coaches.map((row) => ({ donation_id: donation.id, coach_id: row.id })),
+        ...(anyAsked ? [{ donation_id: donation.id }] : []),
+      ];
+      ({ error: backingError } = await supabase.from('have_my_back_backings').insert(rows));
+      if (backingError) await supabase.from('donations').delete().eq('id', donation.id);
+    }
+
+    if (insertError || backingError) {
       // Without the row nobody would know what to print, so do not let the
       // supporter pay into a payment we cannot match to a shirt.
-      console.error('have-my-back-checkout: could not save the supporter', insertError);
+      console.error('have-my-back-checkout: could not save the supporter', insertError || backingError);
       await stripe.paymentIntents.cancel(paymentIntent.id).catch(() => {});
       return reply(500, { error: 'We could not start your payment. Please try again.' });
     }
@@ -185,7 +236,8 @@ export const handler = async (event) => {
       clientSecret: paymentIntent.client_secret,
       donationId: donation.id,
       amount,
-      playerName: playerName || null,
+      shirts,
+      backing: labels,
     });
   } catch (error) {
     console.error('have-my-back-checkout failed', error);

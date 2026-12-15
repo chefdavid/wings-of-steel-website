@@ -6,7 +6,8 @@ import NoPracticeBanner from './NoPracticeBanner';
 import NationalsBanner from './NationalsBanner';
 import TopgolfBanner from './TopgolfBanner';
 import AlumniGameBanner from './AlumniGameBanner';
-import HaveMyBackBanner from './HaveMyBackBanner';
+import CarDecalsBanner from './CarDecalsBanner';
+import NextHomeGameStrip from './NextHomeGameStrip';
 import LoadingSpinner from './LoadingSpinner';
 import type { TeamType } from '../types/team';
 
@@ -82,13 +83,17 @@ const TeamSite: React.FC = () => {
       <NationalsBanner />
       <TopgolfBanner />
       <AlumniGameBanner />
-      <HaveMyBackBanner />
+      <CarDecalsBanner />
       <Hero />
+      {/* Right under the hero rather than in the banner stack above it: it
+          loads from Supabase, so above the hero it would pop in late, shift the
+          hero, and push the donate button further down. */}
+      <NextHomeGameStrip />
       <Suspense fallback={<div className="h-32" />}>
         <TodayGameCard />
+        <Team />
         <WingsPress />
         <About />
-        <Team />
         <Schedule />
         <Location />
         <GetInvolved />
