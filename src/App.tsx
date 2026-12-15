@@ -28,6 +28,7 @@ const AccessibilityStatement = lazy(() => import('./pages/AccessibilityStatement
 const GamePage = lazy(() => import('./pages/GamePage'))
 const GameHighlightsGallery = lazy(() => import('./pages/GameHighlightsGallery'))
 const Donate = lazy(() => import('./pages/Donate'))
+const Sponsors = lazy(() => import('./pages/Sponsors'))
 const DonationModal = lazy(() => import('./components/DonationModal'))
 const WhatIsSledHockey = lazy(() => import('./pages/WhatIsSledHockey'))
 const SledHockeyNJ = lazy(() => import('./pages/SledHockeyNJ'))
@@ -111,6 +112,7 @@ function App() {
                 <Route path="/game-highlights" element={<GameHighlightsGallery />} />
                 <Route path="/stats" element={<Stats />} />
                 <Route path="/donate" element={<Donate />} />
+                <Route path="/sponsors" element={<Sponsors />} />
                 <Route path="/what-is-sled-hockey" element={<WhatIsSledHockey />} />
                 <Route path="/sled-hockey-nj" element={<SledHockeyNJ />} />
                 <Route path="/sled-hockey-teams" element={<SledHockeyTeams />} />
