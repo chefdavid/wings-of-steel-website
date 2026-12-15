@@ -37,6 +37,7 @@ const SledHockeyEquipment = lazy(() => import('./pages/SledHockeyEquipment'))
 const WingsPressPage = lazy(() => import('./pages/WingsPressPage'))
 const Stats = lazy(() => import('./pages/Stats'))
 const PressStoryPage = lazy(() => import('./pages/PressStoryPage'))
+const PlayerPage = lazy(() => import('./pages/PlayerPage'))
 const NotFound = lazy(() => import('./pages/NotFound'))
 // Temporarily disable FeedbackAdmin until properly configured
 // const FeedbackAdmin = lazy(() => import('./components/FeedbackAdmin'))
@@ -117,6 +118,7 @@ function App() {
                 <Route path="/sled-hockey-equipment-guide" element={<SledHockeyEquipment />} />
                 <Route path="/stories" element={<WingsPressPage />} />
                 <Route path="/stories/:slug" element={<PressStoryPage />} />
+                <Route path="/player/:slug" element={<PlayerPage />} />
 
                 {/* Team-specific routes (for backwards compatibility) */}
                 <Route path="/team/:team" element={<TeamSite />} />
