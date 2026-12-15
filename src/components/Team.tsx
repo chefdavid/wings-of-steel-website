@@ -16,6 +16,7 @@ import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
+import { playerPath } from '../utils/playerSlug';
 
 const Team = () => {
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithTeams | null>(null);
@@ -480,6 +481,12 @@ const Team = () => {
                           Get {selectedPlayer.first_name}'s car decal · ${DECAL_PRICE}
                         </a>
                       )}
+                      <a
+                        href={playerPath(selectedPlayer)}
+                        className="mt-3 block text-sm font-semibold text-white underline underline-offset-4 hover:text-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white rounded"
+                      >
+                        Open and share {selectedPlayer.first_name}'s page
+                      </a>
                       {(() => {
                         const ask = supporterAsk(selectedPlayer.first_name, supporters.players[selectedPlayer.id]);
                         return (
