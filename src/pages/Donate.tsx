@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { FaHeart, FaHandHoldingHeart, FaBuilding, FaQuoteLeft, FaEnvelope, FaPhone, FaChevronDown, FaChevronUp, FaCheck } from 'react-icons/fa';
 import DonationProgressBar from '../components/DonationProgressBar';
 import DonationFormComponent from '../components/DonationForm';
 import { supabase } from '../lib/supabaseClient';
 import { useSupporterByName, supporterAsk } from '../hooks/useSupporters';
+import { sponsorshipLevels } from '../data/sponsorshipLevels';
 
 const Donate = () => {
   const [searchParams] = useSearchParams();
@@ -73,13 +74,6 @@ const Donate = () => {
       quote: "Sled hockey changed my life. I went from watching sports on TV to competing at nationals. My teammates are my family.",
       author: 'Wings of Steel Athlete',
     },
-  ];
-
-  const sponsorshipLevels = [
-    { name: 'Bronze', amount: '$500', benefits: ['Logo on team website', 'Social media recognition', 'Tax-deductible receipt'], accent: 'border-amber-700', nameColor: 'text-amber-700', bg: 'bg-amber-700/10' },
-    { name: 'Silver', amount: '$1,000', benefits: ['All Bronze benefits', 'Logo on team banner at events', 'Newsletter feature'], accent: 'border-gray-400', nameColor: 'text-gray-400', bg: 'bg-gray-400/10' },
-    { name: 'Gold', amount: '$2,500', benefits: ['All Silver benefits', 'Logo on team jerseys', 'VIP access to team events'], accent: 'border-yellow-400', nameColor: 'text-yellow-400', bg: 'bg-yellow-400/10' },
-    { name: 'Platinum', amount: '$5,000+', benefits: ['All Gold benefits', 'Title sponsor recognition', 'Custom partnership opportunities'], accent: 'border-cyan-300', nameColor: 'text-cyan-300', bg: 'bg-cyan-300/10' },
   ];
 
   const faqs = [
@@ -409,13 +403,18 @@ const Donate = () => {
           </div>
 
           <div className="text-center mt-10">
-            <a
-              href="#inquiry-form"
+            <Link
+              to="/sponsors"
               className="inline-flex items-center gap-2 bg-yellow-400 text-black px-8 py-4 rounded-lg font-sport text-lg hover:bg-yellow-300 transition-all shadow-lg transform hover:scale-105"
             >
               <FaBuilding />
               Become a Corporate Sponsor
-            </a>
+            </Link>
+            <p className="mt-4">
+              <Link to="/sponsors" className="text-ice-blue underline underline-offset-2 hover:text-yellow-400">
+                Meet our sponsors
+              </Link>
+            </p>
           </div>
         </div>
       </section>
