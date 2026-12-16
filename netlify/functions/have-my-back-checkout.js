@@ -36,6 +36,13 @@ const TEAMS = ['youth'];
 // Letters (any language), numbers and the punctuation a printer can set.
 const PRINTABLE = /^[\p{L}\p{N} &'’.,\-!#+()/]+$/u;
 
+// Estimate of the card fee (2.9% + $0.30), used for the "cover the fee" top-up.
+// Keep in step with CARD_FEE_* in create-donation-payment.js. The fee is worked
+// out here, never taken from the browser.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+const totalCentsCoveringFee = (cents) => Math.round((cents + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE));
+
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type',
@@ -183,6 +190,10 @@ export const handler = async (event) => {
     // list is in have_my_back_backings.
     const backingSummary = tier.wholeTeam ? WHOLE_TEAM : labels.join('; ');
     const amount = (tier.wholeTeam ? tier.amount : tier.amount * shirts) + extraGift;
+    // What the card is charged when the supporter covers the fee.
+    const feeCovered = payload.coverFee === true;
+    const chargeCents = feeCovered ? totalCentsCoveringFee(amount * 100) : amount * 100;
+    const charged = chargeCents / 100;
 
     // The description is what shows on the Stripe dashboard and the payout
     // report, so it names the event first.
@@ -194,7 +205,7 @@ export const handler = async (event) => {
     ).slice(0, 900);
 
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: amount * 100,
+      amount: chargeCents,
       currency: 'usd',
       automatic_payment_methods: { enabled: true },
       description,
@@ -214,6 +225,8 @@ export const handler = async (event) => {
         donor_phone: phone,
         tier_amount: String(tier.amount),
         addon_donation: String(extraGift),
+        gift_amount: amount.toFixed(2),
+        fee_covered: feeCovered ? ((chargeCents - amount * 100) / 100).toFixed(2) : '0',
         show_on_site: showOnSite ? 'true' : 'false',
       },
     });
@@ -225,7 +238,8 @@ export const handler = async (event) => {
         donor_email: email,
         donor_phone: phone || null,
         company_name: payload.tier === 'business' ? shirtName : null,
-        amount,
+        // What the supporter pays, fee included, as donations do.
+        amount: charged,
         donation_type: 'one-time',
         player_name: backingSummary,
         is_anonymous: false,
@@ -263,7 +277,7 @@ export const handler = async (event) => {
     return reply(200, {
       clientSecret: paymentIntent.client_secret,
       donationId: donation.id,
-      amount,
+      amount: charged,
       shirts,
       backing: tier.wholeTeam ? [WHOLE_TEAM] : labels,
     });

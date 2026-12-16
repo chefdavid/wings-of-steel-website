@@ -41,6 +41,11 @@ interface Line {
   quantity: number
 }
 
+// Estimate of the card fee (2.9% + $0.30), for the "cover the fee" top-up. The
+// server works the charge out again itself. Keep in step with DonationForm.tsx.
+const totalCoveringFee = (dollars: number) => Math.round((dollars * 100 + 30) / (1 - 0.029)) / 100
+const money = (n: number) => (Number.isInteger(n) ? `$${n}` : `$${n.toFixed(2)}`)
+
 function PaymentForm({
   amount,
   email,
@@ -132,7 +137,7 @@ function PaymentForm({
           ) : (
             <>
               <CreditCard className="h-5 w-5" aria-hidden="true" />
-              Pay ${amount}
+              Pay {money(amount)}
             </>
           )}
         </button>
@@ -157,6 +162,8 @@ const CarDecals = () => {
   const [step, setStep] = useState<'info' | 'payment' | 'success'>('info')
   const [formError, setFormError] = useState('')
   const [creating, setCreating] = useState(false)
+  // Pre-ticked, as on the donation form; the buyer can untick it.
+  const [coverFee, setCoverFee] = useState(true)
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [stripePromise, setStripePromise] = useState<Stripe | null>(null)
 
@@ -164,6 +171,8 @@ const CarDecals = () => {
   const items: DecalItem[] = lines.map((l) => ({ number: l.number.trim(), quantity: l.quantity }))
   const count = decalCount(items)
   const total = count * DECAL_PRICE
+  const charge = coverFee ? totalCoveringFee(total) : total
+  const feeAmount = totalCoveringFee(total) - total
   const locked = step === 'payment'
 
   useEffect(() => {
@@ -219,6 +228,7 @@ const CarDecals = () => {
           email: email.trim(),
           phone: phone.trim(),
           playerName: playerName.trim(),
+          coverFee,
           website,
         }),
       })
@@ -331,7 +341,7 @@ const CarDecals = () => {
               <CheckCircle className="mx-auto mb-3 text-green-600" size={48} aria-hidden="true" />
               <h2 className="mb-2 text-3xl font-bold text-gray-900">Order received</h2>
               <p className="text-gray-700">
-                <strong>{decalSummary(items)}</strong>, ${total} paid. We sent a confirmation to {email.trim()}.
+                <strong>{decalSummary(items)}</strong>, {money(charge)} paid. We sent a confirmation to {email.trim()}.
               </p>
               <p className="mt-3 text-gray-700">Someone from the team will be in touch about getting your decals to you.</p>
               <button
@@ -475,6 +485,20 @@ const CarDecals = () => {
                   <p className="font-sport text-3xl leading-none text-dark-steel">${total}</p>
                 </div>
 
+                <label htmlFor="decal-cover-fee" className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-300 bg-white px-4 py-3">
+                  <input
+                    id="decal-cover-fee"
+                    type="checkbox"
+                    checked={coverFee}
+                    disabled={locked}
+                    onChange={(e) => setCoverFee(e.target.checked)}
+                    className="mt-0.5 h-5 w-5 cursor-pointer rounded text-steel-blue focus:ring-2 focus:ring-steel-blue"
+                  />
+                  <span className="text-sm text-gray-800">
+                    Add {money(feeAmount)} to cover the card fee, so Wings of Steel receives the full {money(total)}
+                  </span>
+                </label>
+
                 {formError && (
                   <p role="alert" className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm font-medium text-red-800">
                     <AlertTriangle size={18} className="mt-0.5 flex-shrink-0" aria-hidden="true" />
@@ -494,7 +518,7 @@ const CarDecals = () => {
                         Preparing payment
                       </>
                     ) : (
-                      <>Continue to payment: ${total}</>
+                      <>Continue to payment: {money(charge)}</>
                     )}
                   </button>
                 )}
@@ -505,7 +529,7 @@ const CarDecals = () => {
                   <h3 className="mb-3 text-lg font-bold text-gray-900">3. Payment</h3>
                   <Elements stripe={stripePromise} options={{ clientSecret }}>
                     <PaymentForm
-                      amount={total}
+                      amount={charge}
                       email={email.trim()}
                       onSuccess={paid}
                       onBack={() => {
