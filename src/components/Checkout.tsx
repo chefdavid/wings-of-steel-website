@@ -1,3 +1,5 @@
+import CoverFeeOption from './CoverFeeOption';
+import { totalCoveringFee } from '../utils/cardFee';
 import React, { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import axios from 'axios';
@@ -402,10 +404,14 @@ export function Checkout() {
   const [submitting, setSubmitting] = useState(false);
   const [shippingError, setShippingError] = useState('');
 
-  // TODO(donation-upsell): pull these from cart context once the donation upsell
-  // and "cover processing fee" toggles ship.
+  // TODO(donation-upsell): pull this from cart context once the donation upsell ships.
   const donationCents = 0;
-  const feeCoverCents = 0;
+  // Pre-ticked, as on the donation form; the buyer can untick it.
+  const [coverFee, setCoverFee] = useState(true);
+  const baseTotalCents = stripeService.calculateTotal(getTotalPrice()).total + donationCents;
+  const feeCoverCents = coverFee
+    ? Math.round(totalCoveringFee(baseTotalCents / 100) * 100) - baseTotalCents
+    : 0;
 
   useEffect(() => {
     stripeService.getStripe().then((stripe) => setStripePromise(stripe));
@@ -592,6 +598,16 @@ export function Checkout() {
                     </div>
                     <span className="ml-2 font-oswald">Payment</span>
                   </div>
+                </div>
+
+                <div className="mb-6">
+                  <CoverFeeOption
+                    id="store-cover-fee"
+                    amount={baseTotalCents / 100}
+                    checked={coverFee}
+                    onChange={setCoverFee}
+                    disabled={paymentStep !== 'shipping'}
+                  />
                 </div>
 
                 {paymentStep === 'shipping' && (

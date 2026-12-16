@@ -1,3 +1,5 @@
+import CoverFeeOption from '../CoverFeeOption'
+import { totalCoveringFee } from '../../utils/cardFee'
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
 import { X, ShoppingBag, Loader, CreditCard, CheckCircle, Lock } from 'lucide-react'
@@ -18,7 +20,7 @@ interface SponsorshipCheckoutModalProps {
 }
 
 function PaymentForm({
-  item,
+  charge,
   sponsorInfo,
   loading,
   setLoading,
@@ -26,7 +28,8 @@ function PaymentForm({
   setError,
   onSuccess,
 }: {
-  item: SponsorshipItem
+  /** What the card is charged: the sponsorship, plus the fee when covered. */
+  charge: number
   sponsorInfo: { name: string; email: string; company: string }
   loading: boolean
   setLoading: (v: boolean) => void
@@ -98,7 +101,7 @@ function PaymentForm({
         ) : (
           <>
             <CreditCard className="w-5 h-5" />
-            Pay ${item.amount.toFixed(2)}
+            Pay ${charge.toFixed(2)}
           </>
         )}
       </button>
@@ -118,6 +121,8 @@ export default function SponsorshipCheckoutModal({ item, onClose }: SponsorshipC
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [stripePromise, setStripePromise] = useState<any>(null)
   const [sponsorInfo, setSponsorInfo] = useState({ name: '', email: '', company: '' })
+  // Pre-ticked, as on the donation form; the sponsor can untick it.
+  const [coverFee, setCoverFee] = useState(true)
 
   useEffect(() => {
     stripeService.getStripe().then(setStripePromise)
@@ -167,6 +172,7 @@ export default function SponsorshipCheckoutModal({ item, onClose }: SponsorshipC
           isRecurring: false,
           eventTag: 'golf-outing',
           itemName: item.level,
+          coverFee,
         }),
       })
 
@@ -295,6 +301,8 @@ export default function SponsorshipCheckoutModal({ item, onClose }: SponsorshipC
                   />
                 </div>
 
+                <CoverFeeOption id="golf-sponsor-cover-fee" amount={item.amount} checked={coverFee} onChange={setCoverFee} />
+
                 {error && (
                   <div className="bg-red-600/20 border-2 border-red-500 rounded-lg p-4">
                     <p className="text-red-300 text-sm">{error}</p>
@@ -312,7 +320,7 @@ export default function SponsorshipCheckoutModal({ item, onClose }: SponsorshipC
                       Processing...
                     </>
                   ) : (
-                    `Continue to Payment - ${item.price}`
+                    `Continue to Payment - $${(coverFee ? totalCoveringFee(item.amount) : item.amount).toFixed(2).replace(/\.00$/, '')}`
                   )}
                 </button>
 
@@ -339,7 +347,7 @@ export default function SponsorshipCheckoutModal({ item, onClose }: SponsorshipC
                 }}
               >
                 <PaymentForm
-                  item={item}
+                  charge={coverFee ? totalCoveringFee(item.amount) : item.amount}
                   sponsorInfo={sponsorInfo}
                   loading={loading}
                   setLoading={setLoading}

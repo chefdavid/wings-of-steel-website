@@ -1,3 +1,5 @@
+import CoverFeeOption from '../components/CoverFeeOption'
+import { totalCoveringFee } from '../utils/cardFee'
 import { useState, useEffect } from 'react'
 import { motion } from 'framer-motion'
 import {
@@ -174,6 +176,10 @@ const TopGolf = () => {
 
   const ticketAmount = quantity * PRICE_PER_PERSON
   const totalAmount = ticketAmount + donation
+  // Pre-ticked, as on the donation form; the buyer can untick it.
+  const [coverFee, setCoverFee] = useState(true)
+  const chargeAmount = coverFee ? totalCoveringFee(totalAmount) : totalAmount
+  const chargeLabel = chargeAmount.toFixed(2).replace(/\.00$/, '')
 
   useEffect(() => {
     stripeService.getStripe().then((s) => setStripePromise(s))
@@ -240,6 +246,7 @@ const TopGolf = () => {
             ticketCount: quantity,
             ticketAmount,
             donationAmount: donation,
+            coverFee,
           }),
         }
       )
@@ -616,6 +623,13 @@ const TopGolf = () => {
                     ${totalAmount}
                   </div>
                 </div>
+                <CoverFeeOption
+                  id="topgolf-cover-fee"
+                  amount={totalAmount}
+                  checked={coverFee}
+                  onChange={setCoverFee}
+                  disabled={step !== 'info'}
+                />
                 {/* ---------- ERROR ---------- */}
                 {formError && (
                   <div className="bg-red-600/20 border border-red-500 rounded-lg p-3">
@@ -638,7 +652,7 @@ const TopGolf = () => {
                       ) : (
                         <>
                           <CreditCard size={20} />
-                          Continue to Payment — ${totalAmount}
+                          Continue to Payment — ${chargeLabel}
                         </>
                       )}
                     </button>
@@ -659,7 +673,7 @@ const TopGolf = () => {
                       options={{ clientSecret }}
                     >
                       <PaymentForm
-                        amount={totalAmount}
+                        amount={chargeAmount}
                         email={email}
                         onSuccess={handlePaymentSuccess}
                         onBack={handleBackToInfo}
