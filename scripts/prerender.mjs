@@ -185,7 +185,7 @@ const ROUTES = [
     // src/data/haveMyBack.ts.
     ogImage: 'https://wingsofsteel.org/images/have-my-back-nationals-share.jpg',
     content: `
-      <p>We won 1st place the last 3 years. We need your help to get to 4.</p>
+      <p>This is our 25th season helping children with disabilities get on the ice. We won 1st place the last 3 years. We need your help to get to 4.</p>
       <p>Choose the Wings of Steel player you want to support. Your name is printed on the back
       of that player's Have My Back T-shirt, alongside their other supporters.</p>
       <h2>Supporter Levels</h2>

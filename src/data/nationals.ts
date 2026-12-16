@@ -10,4 +10,7 @@ export const NATIONALS_PLACE = 'Tech CU Arena, San Jose, CA'
 export const NATIONALS_INFO_URL = 'https://www.usahockey.com/2027slednationals'
 export const NATIONALS_TITLES = '2024 · 2025 · 2026'
 
+// 2026-27 is the team's 25th season. Used on the banner, the Have My Back page and in emails.
+export const SEASON_LINE = 'Our 25th season helping children with disabilities get on the ice'
+
 export const nationalsIsOver = () => Date.now() >= NATIONALS_END_LOCAL.getTime()

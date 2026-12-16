@@ -11,6 +11,7 @@ import {
   NATIONALS_INFO_URL,
   NATIONALS_PLACE,
   NATIONALS_TITLES,
+  SEASON_LINE,
   nationalsIsOver,
 } from '../data/nationals';
 
@@ -69,6 +70,7 @@ const NationalsBanner = () => {
                 We won 1st place the last 3 years.{' '}
                 <span className="text-yellow-400">We need your help to get to 4.</span>
               </div>
+              <div className="text-ice-blue text-sm sm:text-base font-semibold mt-1">{SEASON_LINE}.</div>
               <div className="text-white text-sm sm:text-base mt-1">
                 {hmbOpen
                   ? "Sponsor a player and your name goes on the back of their shirt, or just make a donation. Both help send the team to San Jose."

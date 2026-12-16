@@ -522,6 +522,11 @@ async function sendThankYouEmail(donation) {
             : 'We will put your name on the shirt of a player who needs supporters most.'}
         </p>
 
+        <p style="margin-bottom: 20px;">
+          This is our 25th season helping children with disabilities get on the ice, and no
+          child has ever paid to play. Supporters like you are the reason.
+        </p>
+
         <div style="background: #fff8e1; padding: 20px; border-radius: 5px; margin: 20px 0; border-left: 4px solid #f5b800;">
           <p style="margin: 0 0 6px 0; color: #555; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Printed on the shirt</p>
           <p style="margin: 0; font-size: 22px; font-weight: bold; color: #1e3a5f;">${escapeHtml(donation.shirt_name)}</p>

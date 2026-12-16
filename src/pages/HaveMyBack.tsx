@@ -26,6 +26,7 @@ import {
   NATIONALS_INFO_URL,
   NATIONALS_PLACE,
   NATIONALS_TITLES,
+  SEASON_LINE,
   nationalsIsOver,
 } from '../data/nationals'
 import type { CoachWithTeams, PlayerWithTeams } from '../types/database'
@@ -525,6 +526,7 @@ const HaveMyBack = () => {
                   We won 1st place the last 3 years.{' '}
                   <span className="text-yellow-400">We need your help to get to 4.</span>
                 </p>
+                <p className="mt-2 text-sm font-semibold text-ice-blue">{SEASON_LINE}.</p>
                 <p className="mt-1 text-sm text-gray-200">
                   The team plays for a fourth title at the USA Hockey Sled
                   Nationals, {NATIONALS_DATES}, {NATIONALS_PLACE}, and getting every player, sled and family across

@@ -25,7 +25,7 @@ const allEvents: EventCard[] = [
     date: 'Open now',
     location: 'Online, $25 / $50 / $100 / $500',
     description:
-      "We won 1st place the last 3 years and we need your help to get to 4. Choose the player you want to support and your name, family name or business name is printed on the back of that player's shirt. $500 puts it on every player's and coach's shirt.",
+      "This is our 25th season helping children with disabilities get on the ice. We won 1st place the last 3 years and we need your help to get to 4. Choose the player you want to support and your name, family name or business name is printed on the back of that player's shirt. $500 puts it on every player's and coach's shirt.",
     href: '/have-my-back',
     icon: <FaHeart className="text-3xl" />,
     color: 'from-yellow-400 to-yellow-600',
