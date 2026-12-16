@@ -9,6 +9,7 @@ import { trackEvent } from '../utils/analytics'
 import { getTeamCoaches, getTeamPlayers } from '../utils/teamQueries'
 import PlayerCardFront from '../components/PlayerCardFront'
 import CoachCardFront from '../components/CoachCardFront'
+import UsaHockeyLogo from '../components/UsaHockeyLogo'
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack'
 import { useDonationGoals } from '../hooks/useDonationGoals'
 import { useEventVisibility } from '../hooks/useEventVisibility'
@@ -29,6 +30,7 @@ import {
 } from '../data/nationals'
 import type { CoachWithTeams, PlayerWithTeams } from '../types/database'
 import {
+  HMB_ALL_TIER,
   HMB_CLOSES_AT,
   HMB_EVENT_TAG,
   HMB_EXTRA_GIFT_PRESETS,
@@ -40,11 +42,12 @@ import {
   type SupporterTier,
 } from '../data/haveMyBack'
 
-// Have My Back: pick a player, pick a level, say what to print, pay.
-// Facts come from the flyer (public/images/have-my-back-flyer.webp).
-const FLYER = '/images/have-my-back-flyer.webp'
+// Have My Back for Nationals: pick who to back, pick a level, say what to
+// print, pay.
+// Facts come from the flyer (public/images/have-my-back-nationals-flyer.webp).
+const FLYER = '/images/have-my-back-nationals-flyer.webp'
 const FLYER_ALT =
-  'Wings of Steel Have My Back flyer. Back a player, support a dream. Choose the player you want to support and your name is printed on the back of that player\'s Have My Back T-shirt. $25 individual, $50 family, $100 business.'
+  'Wings of Steel flyer: Have My Back for Nationals, San Jose, California, 2027. Choose the player you want to support and your name is printed on the back of that player\'s shirt alongside Thanks for Having My Back. $25 individual, $50 family, $100 business, $500 all players sponsor.'
 
 /** "Wherever it is needed most": no player chosen, a coach assigns the name. */
 const ANY_PLAYER = 'any'
@@ -275,11 +278,22 @@ const HaveMyBack = () => {
   const { isEventVisible, loading: visibilityLoading } = useEventVisibility()
   const decalsOpen = !visibilityLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed()
   const tier = hmbTier(tierId)!
-  const shirts = picks.length
-  const total = tier.amount * Math.max(shirts, 1) + extraGift
-  const anyPicked = picks.includes(ANY_PLAYER)
-  const pickedPlayers = useMemo(() => players.filter((p) => picks.includes(`p:${p.id}`)), [players, picks])
-  const pickedCoaches = useMemo(() => coaches.filter((c) => picks.includes(`c:${c.id}`)), [coaches, picks])
+  // The $500 level is a flat price for every player and coach, so the cards
+  // all show as chosen and the count comes from the roster.
+  const everyone = useMemo(
+    () => [...players.map((p) => `p:${p.id}`), ...coaches.map((c) => `c:${c.id}`)],
+    [players, coaches]
+  )
+  const wholeTeam = !!tier.wholeTeam
+  const chosen = wholeTeam ? everyone : picks
+  const shirts = chosen.length
+  const total = (wholeTeam ? tier.amount : tier.amount * Math.max(shirts, 1)) + extraGift
+  const allTier = hmbTier(HMB_ALL_TIER)!
+  // Paying per shirt would cost as much as the flat price: say so.
+  const cheaperAsWholeTeam = !wholeTeam && tier.amount * shirts >= allTier.amount
+  const anyPicked = !wholeTeam && picks.includes(ANY_PLAYER)
+  const pickedPlayers = useMemo(() => players.filter((p) => chosen.includes(`p:${p.id}`)), [players, chosen])
+  const pickedCoaches = useMemo(() => coaches.filter((c) => chosen.includes(`c:${c.id}`)), [coaches, chosen])
   // Set only when exactly one player is chosen: the page then talks about
   // that player by name (preview, share link, decal).
   const player = shirts === 1 && pickedPlayers.length === 1 ? pickedPlayers[0] : null
@@ -292,12 +306,12 @@ const HaveMyBack = () => {
   ]
 
   useEffect(() => {
-    document.title = 'Have My Back: Back a Player | Wings of Steel Sled Hockey'
+    document.title = 'Have My Back for Nationals | Wings of Steel Sled Hockey'
     document
       .querySelector('meta[name="description"]')
       ?.setAttribute(
         'content',
-        "Back a Wings of Steel sled hockey player. Your name is printed on the back of that player's Have My Back T-shirt. $25 individual, $50 family, $100 business."
+        "Have My Back for Nationals: back a Wings of Steel sled hockey player and help send the team to San Jose. Your name is printed on the back of that player's shirt. $25 individual, $50 family, $100 business, $500 for every player and coach."
       )
     stripeService.getStripe().then(setStripePromise)
     getTeamPlayers('youth')
@@ -336,13 +350,26 @@ const HaveMyBack = () => {
   }, [supporterName, tierId, shirtTouched])
 
   const togglePick = (key: string) => {
-    setPicks((current) => (current.includes(key) ? current.filter((k) => k !== key) : [...current, key]))
+    if (wholeTeam) {
+      // Taking one person off the whole-team level goes back to paying per
+      // shirt, with everyone else still chosen.
+      setTierId('individual')
+      setPicks(everyone.filter((k) => k !== key))
+    } else {
+      setPicks((current) => (current.includes(key) ? current.filter((k) => k !== key) : [...current, key]))
+    }
     setFormError('')
   }
 
   const pickEveryone = () => {
-    setPicks([...players.map((p) => `p:${p.id}`), ...coaches.map((c) => `c:${c.id}`)])
+    setTierId(HMB_ALL_TIER)
+    setPicks([])
     setFormError('')
+  }
+
+  const clearPicks = () => {
+    if (wholeTeam) setTierId('individual')
+    setPicks([])
   }
 
   const continueToPayment = async (e: React.FormEvent) => {
@@ -359,7 +386,7 @@ const HaveMyBack = () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          backing: picks.map((key) =>
+          backing: (wholeTeam ? [] : picks).map((key) =>
             key === ANY_PLAYER ? { kind: 'any' } : { kind: key.startsWith('c:') ? 'coach' : 'player', id: key.slice(2) }
           ),
           tier: tierId,
@@ -444,7 +471,7 @@ const HaveMyBack = () => {
               src={FLYER}
               alt={FLYER_ALT}
               width={1000}
-              height={1500}
+              height={1441}
               className="mx-auto h-auto w-full max-w-md rounded-2xl shadow-2xl"
             />
           </motion.div>
@@ -456,17 +483,18 @@ const HaveMyBack = () => {
             className="text-white"
           >
             <p className="mb-2 font-sport text-lg uppercase tracking-widest text-yellow-400">
-              {nationalsOn ? 'Back a player. Send them to nationals.' : 'Back a player. Support a dream.'}
+              {nationalsOn ? 'San Jose, California · 2027' : 'Back a player. Support a dream.'}
             </p>
             <h1 className="mb-4 font-sport text-6xl leading-none tracking-wide md:text-7xl">
               Have My <span className="text-yellow-400">Back</span>
+              {nationalsOn && <span className="mt-1 block text-4xl text-white md:text-5xl">for Nationals</span>}
             </h1>
             <p className="mb-6 text-lg text-gray-200">
               Choose the players and coaches you want to support. Your name is printed on the back of each one's Have
               My Back T-shirt, alongside their other supporters.
             </p>
 
-            <ul className="mb-6 grid gap-3 sm:grid-cols-3">
+            <ul className="mb-6 grid grid-cols-2 gap-3">
               {HMB_TIERS.map((t) => (
                 <li key={t.id} className="rounded-xl border border-yellow-400/40 bg-dark-steel/60 p-4">
                   <p className="font-sport text-4xl leading-none text-yellow-400">${t.amount}</p>
@@ -478,15 +506,27 @@ const HaveMyBack = () => {
 
             {nationalsOn && (
               <div className="mb-6 rounded-xl border border-yellow-400/40 bg-dark-steel/60 p-4">
-                <p className="flex items-center gap-2 font-sport text-sm uppercase tracking-widest text-yellow-400">
-                  <Trophy size={18} aria-hidden="true" />
-                  National Champions {NATIONALS_TITLES}
-                </p>
+                <div className="flex items-start justify-between gap-3">
+                  <p className="flex items-center gap-2 font-sport text-sm uppercase tracking-widest text-yellow-400">
+                    <Trophy size={18} aria-hidden="true" />
+                    National Champions {NATIONALS_TITLES}
+                  </p>
+                  <a
+                    href={NATIONALS_INFO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="USA Hockey Sled Nationals tournament information"
+                    className="flex-shrink-0 transition-opacity hover:opacity-80"
+                  >
+                    <UsaHockeyLogo className="h-12 w-24" />
+                  </a>
+                </div>
                 <p className="mt-2 font-sport text-3xl leading-none text-white">
-                  Three straight titles. <span className="text-yellow-400">Now they chase four.</span>
+                  We won 1st place the last 3 years.{' '}
+                  <span className="text-yellow-400">We need your help to get to 4.</span>
                 </p>
                 <p className="mt-1 text-sm text-gray-200">
-                  The title defense is at the USA Hockey Sled
+                  The team plays for a fourth title at the USA Hockey Sled
                   Nationals, {NATIONALS_DATES}, {NATIONALS_PLACE}, and getting every player, sled and family across
                   the country is the biggest cost of the season
                   {campaign && (
@@ -516,7 +556,7 @@ const HaveMyBack = () => {
 
             <p className="mb-6 text-gray-200">
               {nationalsOn
-                ? 'Have My Back helps pay for the trip to nationals, on top of ice time and sleds, so that'
+                ? 'Have My Back for Nationals helps pay for the trip, on top of ice time and sleds, so that'
                 : 'Every dollar pays for ice time, sleds and travel, so that'}{' '}
               <strong className="text-yellow-400">no child pays to play</strong>.
               {HMB_CLOSES_AT && (
@@ -535,7 +575,7 @@ const HaveMyBack = () => {
                 className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-8 py-4 font-sport text-xl tracking-wider text-dark-steel transition-colors hover:bg-yellow-300"
               >
                 <Heart size={20} aria-hidden="true" />
-                Back a player
+                Sponsor a player
               </a>
             )}
           </motion.div>
@@ -569,7 +609,9 @@ const HaveMyBack = () => {
                 <strong>{shirtName.trim()}</strong>{' '}
                 {player
                   ? `goes on the back of ${firstNameOf(player)}'s shirt.`
-                  : shirts > 1
+                  : wholeTeam
+                    ? `goes on the back of every player's and coach's shirt, all ${shirts} of them.`
+                    : shirts > 1
                     ? `goes on the back of ${shirts} shirts: ${pickedNames.join(', ')}.`
                     : pickedCoaches.length === 1
                       ? `goes on the back of Coach ${coachNameOf(pickedCoaches[0])}'s shirt.`
@@ -609,12 +651,15 @@ const HaveMyBack = () => {
           ) : (
             <>
               <form onSubmit={continueToPayment} className="grid gap-8" noValidate>
-                <h2 className="text-3xl font-bold text-gray-900">Back a player or coach</h2>
+                <h2 className="text-3xl font-bold text-gray-900">
+                  {nationalsOn ? 'Have My Back for Nationals' : 'Back a player or coach'}
+                </h2>
 
                 <fieldset disabled={locked}>
                   <legend className={legendClass}>1. Choose who to back</legend>
                   <p className="-mt-2 mb-4 text-sm text-gray-700">
-                    Tap one card or as many as you like. Your name goes on each shirt you choose.
+                    Tap one card or as many as you like. Your name goes on each shirt you choose. For $
+                    {allTier.amount} your name goes on every player's and coach's shirt.
                   </p>
                   {playersLoading ? (
                     <p className="text-gray-600">Loading the roster</p>
@@ -625,7 +670,7 @@ const HaveMyBack = () => {
                         {players.map((p) => (
                           <PickCard
                             key={p.id}
-                            active={picks.includes(`p:${p.id}`)}
+                            active={chosen.includes(`p:${p.id}`)}
                             label={`Back ${fullNameOf(p)}`}
                             caption={firstNameOf(p)}
                             onToggle={() => togglePick(`p:${p.id}`)}
@@ -641,7 +686,7 @@ const HaveMyBack = () => {
                             {coaches.map((c) => (
                               <PickCard
                                 key={c.id}
-                                active={picks.includes(`c:${c.id}`)}
+                                active={chosen.includes(`c:${c.id}`)}
                                 label={`Back Coach ${coachNameOf(c)}`}
                                 caption={`Coach ${c.first_name || c.name}`}
                                 onToggle={() => togglePick(`c:${c.id}`)}
@@ -656,14 +701,17 @@ const HaveMyBack = () => {
                         <button
                           type="button"
                           onClick={pickEveryone}
-                          className="rounded-full border-2 border-dark-steel bg-white px-4 py-2 text-sm font-bold text-dark-steel hover:bg-gray-50"
+                          aria-pressed={wholeTeam}
+                          className={`rounded-full border-2 border-dark-steel px-4 py-2 text-sm font-bold ${
+                            wholeTeam ? 'bg-dark-steel text-white' : 'bg-white text-dark-steel hover:bg-gray-50'
+                          }`}
                         >
-                          Back the whole team
+                          Sponsor every player and coach: ${allTier.amount}
                         </button>
-                        {picks.length > 0 && (
+                        {shirts > 0 && (
                           <button
                             type="button"
-                            onClick={() => setPicks([])}
+                            onClick={clearPicks}
                             className="rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50"
                           >
                             Clear
@@ -672,6 +720,7 @@ const HaveMyBack = () => {
                       </div>
                     </>
                   )}
+                  {!wholeTeam && (
                   <label
                     className={`mt-3 flex cursor-pointer items-start gap-3 rounded-xl border-2 p-3 transition-colors focus-within:ring-2 focus-within:ring-steel-blue ${
                       anyPicked ? 'border-yellow-500 bg-yellow-50' : 'border-gray-200 bg-white hover:border-gray-400'
@@ -690,11 +739,12 @@ const HaveMyBack = () => {
                       </span>
                     </span>
                   </label>
+                  )}
                 </fieldset>
 
                 <fieldset disabled={locked}>
                   <legend className={legendClass}>2. Choose your level</legend>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid grid-cols-2 gap-3">
                     {HMB_TIERS.map((t) => {
                       const active = tierId === t.id
                       return (
@@ -721,6 +771,14 @@ const HaveMyBack = () => {
                       )
                     })}
                   </div>
+                  {cheaperAsWholeTeam && (
+                    <p className="mt-3 rounded-lg bg-yellow-50 p-3 text-sm text-gray-900">
+                      For ${allTier.amount} your name goes on every player's and coach's shirt.{' '}
+                      <button type="button" onClick={pickEveryone} className="font-bold text-steel-blue underline underline-offset-2">
+                        Switch to {allTier.label}
+                      </button>
+                    </p>
+                  )}
                 </fieldset>
 
                 <fieldset disabled={locked} className="grid gap-4">
@@ -849,10 +907,11 @@ const HaveMyBack = () => {
                 <div className="flex items-center justify-between rounded-xl bg-gray-100 px-4 py-3">
                   <p className="text-sm text-gray-800">
                     <strong>
-                      {shirts > 1 ? `${shirts} shirts x $${tier.amount}` : tier.label}
+                      {wholeTeam ? tier.label : shirts > 1 ? `${shirts} shirts x $${tier.amount}` : tier.label}
                     </strong>
-                    {shirts > 0 && shirts <= 3 && `, backing ${pickedNames.join(', ')}`}
-                    {shirts > 3 && `, ${tier.label}`}
+                    {wholeTeam && `, your name on all ${shirts} shirts`}
+                    {!wholeTeam && shirts > 0 && shirts <= 3 && `, backing ${pickedNames.join(', ')}`}
+                    {!wholeTeam && shirts > 3 && `, ${tier.label}`}
                     {extraGift > 0 && ` + $${extraGift} gift`}
                   </p>
                   <p className="font-sport text-3xl leading-none text-dark-steel">${total}</p>

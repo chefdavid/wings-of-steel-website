@@ -18,7 +18,7 @@ import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
 import { isDevPreview } from '../utils/devPreview';
-import { HMB_EVENT_KEY, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
+import { HMB_EVENT_KEY, hmbCoachLink, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
 
@@ -201,7 +201,7 @@ const Team = () => {
                 {hmbOpen && (
                   <Link
                     to={hmbPlayerLink(player.id)}
-                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full border border-accent/60 px-2 py-1.5 text-xs font-semibold text-accent transition-colors hover:bg-accent hover:text-accent-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:text-sm"
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
                   >
                     <FaHeart aria-hidden="true" className="flex-shrink-0" />
                     <span>
@@ -261,6 +261,8 @@ const Team = () => {
                   whileInView={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5, delay: index * 0.1 }}
                   viewport={{ once: true }}
+                >
+                <div
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${coach.first_name} ${coach.last_name}'s full profile`}
@@ -284,6 +286,16 @@ const Team = () => {
                       <CoachCardBack coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
                   </div>
+                </div>
+                {hmbOpen && coach.id && (
+                  <Link
+                    to={hmbCoachLink(coach.id)}
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
+                  >
+                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
+                    <span>Have Coach {coach.first_name}'s back</span>
+                  </Link>
+                )}
                 </motion.div>
               ))}
             </div>

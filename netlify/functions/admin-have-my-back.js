@@ -16,9 +16,10 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // uses). With neither set, every write is refused.
 
 const EVENT_TAG = 'have-my-back-2026-27';
-const TIERS = ['individual', 'family', 'business'];
+const TIERS = ['individual', 'family', 'business', 'all'];
 const SHIRT_NAME_MAX = 30;
 const NEEDED_MOST = 'Where needed most';
+const WHOLE_TEAM = 'All players and coaches';
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -163,14 +164,39 @@ export const handler = async (event) => {
         .select('id')
         .single();
       if (error) throw error;
-      const { error: backingError } = await supabase
-        .from('have_my_back_backings')
-        .insert({ donation_id: donation.id, ...person });
+      // The $500 level goes on every active youth player's and every coach's
+      // shirt, the same list have-my-back-checkout uses.
+      let rows = [{ donation_id: donation.id, ...person }];
+      if (payload.tier === 'all') {
+        const { data: roster, error: rosterError } = await supabase
+          .from('player_team_details')
+          .select('id, active')
+          .eq('team_type', 'youth');
+        const { data: staff, error: staffError } = await supabase.from('coaches').select('id');
+        const ids = [...new Set((roster || []).filter((p) => p.active !== false).map((p) => p.id))];
+        rows = [
+          ...ids.map((id) => ({ donation_id: donation.id, player_id: id })),
+          ...(staff || []).map((c) => ({ donation_id: donation.id, coach_id: c.id })),
+        ];
+        if (rosterError || staffError || rows.length === 0) {
+          await supabase.from('donations').delete().eq('id', donation.id);
+          throw rosterError || staffError || new Error('The roster is empty');
+        }
+      }
+      const { error: backingError } = await supabase.from('have_my_back_backings').insert(rows);
       if (backingError) {
         await supabase.from('donations').delete().eq('id', donation.id);
         throw backingError;
       }
-      await refreshSummary(supabase, donation.id);
+      if (payload.tier === 'all') {
+        const { error: summaryError } = await supabase
+          .from('donations')
+          .update({ player_name: WHOLE_TEAM })
+          .eq('id', donation.id);
+        if (summaryError) throw summaryError;
+      } else {
+        await refreshSummary(supabase, donation.id);
+      }
       return json(200, { ok: true });
     }
 

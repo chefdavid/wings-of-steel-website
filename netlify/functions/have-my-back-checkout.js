@@ -3,7 +3,8 @@ import { createClient } from '@supabase/supabase-js';
 
 // Have My Back checkout: a supporter pays to have a name printed on the back
 // of a player's or coach's "Have My Back" T-shirt. One payment can back
-// several people: the price is the tier amount for each shirt.
+// several people: the price is the tier amount for each shirt. The $500 "All
+// Players Sponsor" level is a flat price for every player and coach.
 //
 // Kept apart from create-donation-payment on purpose. That function trusts the
 // amount the browser sends; here the price is fixed by the tier, so the amount,
@@ -13,17 +14,20 @@ import { createClient } from '@supabase/supabase-js';
 
 // Keep in step with src/data/haveMyBack.ts.
 const EVENT_TAG = 'have-my-back-2026-27';
-const EVENT_LABEL = 'Have My Back 2026-27';
+const EVENT_LABEL = 'Have My Back for Nationals 2026-27';
 const TIERS = {
   individual: { amount: 25, label: 'Individual Supporter' },
   family: { amount: 50, label: 'Family Supporter' },
   business: { amount: 100, label: 'Business Supporter' },
+  // Flat price: the name goes on every player's and coach's shirt.
+  all: { amount: 500, label: 'All Players Sponsor', wholeTeam: true },
 };
 const SHIRT_NAME_MAX = 30;
 const MAX_EXTRA_GIFT = 5000;
 // Most shirts in one payment. The whole youth roster and staff fit.
 const MAX_BACKINGS = 40;
 const NEEDED_MOST = 'Where needed most';
+const WHOLE_TEAM = 'All players and coaches';
 // Set to an ISO date-time to stop taking names once the shirts go to print.
 const CLOSES_AT = null;
 // Only these rosters are in the promotion.
@@ -101,7 +105,9 @@ export const handler = async (event) => {
 
   // Who to back: [{ kind: 'player' | 'coach' | 'any', id }]. The older single
   // `playerId` field still works (null meant "wherever it is needed most").
-  const asked = Array.isArray(payload.backing)
+  const asked = tier.wholeTeam
+    ? []
+    : Array.isArray(payload.backing)
     ? payload.backing
     : [payload.playerId ? { kind: 'player', id: payload.playerId } : { kind: 'any' }];
   const playerIds = [];
@@ -113,14 +119,35 @@ export const handler = async (event) => {
     else if (item?.kind === 'coach' && isUuid(item.id)) { if (!coachIds.includes(item.id)) coachIds.push(item.id); }
     else return reply(400, { error: 'Choose who you want to back.' });
   }
-  const shirts = playerIds.length + coachIds.length + (anyAsked ? 1 : 0);
-  if (shirts === 0) return reply(400, { error: 'Choose who you want to back.' });
+  let shirts = playerIds.length + coachIds.length + (anyAsked ? 1 : 0);
+  if (!tier.wholeTeam && shirts === 0) return reply(400, { error: 'Choose who you want to back.' });
   if (shirts > MAX_BACKINGS) return reply(400, { error: `Choose up to ${MAX_BACKINGS} people in one payment.` });
 
   try {
     // Everyone comes from the roster and the staff list, never from the
     // browser: a made-up id or name must not reach Stripe or the shirt list.
     let players = [];
+    let coaches = [];
+    if (tier.wholeTeam) {
+      // The same list the page shows: every active player on the roster and
+      // every coach.
+      const { data: roster, error: rosterError } = await supabase
+        .from('player_team_details')
+        .select('id, first_name, last_name, team_jersey_number, jersey_number, team_type, active')
+        .in('team_type', TEAMS);
+      if (rosterError) throw rosterError;
+      const seen = new Set();
+      players = (roster || []).filter((row) => {
+        if (row.active === false || seen.has(row.id)) return false;
+        seen.add(row.id);
+        return true;
+      });
+      const { data: staff, error: staffError } = await supabase.from('coaches').select('id, first_name, last_name, name');
+      if (staffError) throw staffError;
+      coaches = staff || [];
+      shirts = players.length + coaches.length;
+      if (shirts === 0) return reply(500, { error: 'We could not load the roster. Please try again.' });
+    }
     if (playerIds.length) {
       const { data, error } = await supabase
         .from('player_team_details')
@@ -134,7 +161,6 @@ export const handler = async (event) => {
         return reply(400, { error: 'One of those players is not on the roster. Choose again.' });
       }
     }
-    let coaches = [];
     if (coachIds.length) {
       const { data, error } = await supabase.from('coaches').select('id, first_name, last_name, name').in('id', coachIds);
       if (error) throw error;
@@ -155,13 +181,15 @@ export const handler = async (event) => {
     ];
     // What the emails and the donation admin show under "Backing". The exact
     // list is in have_my_back_backings.
-    const backingSummary = labels.join('; ');
-    const amount = tier.amount * shirts + extraGift;
+    const backingSummary = tier.wholeTeam ? WHOLE_TEAM : labels.join('; ');
+    const amount = (tier.wholeTeam ? tier.amount : tier.amount * shirts) + extraGift;
 
     // The description is what shows on the Stripe dashboard and the payout
     // report, so it names the event first.
     const description = (
-      `${EVENT_LABEL} - ${shirts} x $${tier.amount} ${tier.label} - backing ${labels.join(', ')}` +
+      (tier.wholeTeam
+        ? `${EVENT_LABEL} - $${tier.amount} ${tier.label} - every player and coach (${shirts} shirts)`
+        : `${EVENT_LABEL} - ${shirts} x $${tier.amount} ${tier.label} - backing ${labels.join(', ')}`) +
       `${extraGift > 0 ? ` + $${extraGift} extra gift` : ''} - Wings of Steel`
     ).slice(0, 900);
 
@@ -237,7 +265,7 @@ export const handler = async (event) => {
       donationId: donation.id,
       amount,
       shirts,
-      backing: labels,
+      backing: tier.wholeTeam ? [WHOLE_TEAM] : labels,
     });
   } catch (error) {
     console.error('have-my-back-checkout failed', error);

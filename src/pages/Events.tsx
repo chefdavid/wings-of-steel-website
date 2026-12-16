@@ -20,16 +20,16 @@ interface EventCard {
 const allEvents: EventCard[] = [
   {
     key: 'have-my-back',
-    name: 'Have My Back',
-    tagline: 'Back a player. Support a dream.',
+    name: 'Have My Back for Nationals',
+    tagline: 'Sponsor a player. Send the team to San Jose.',
     date: 'Open now',
-    location: 'Online, $25 / $50 / $100',
+    location: 'Online, $25 / $50 / $100 / $500',
     description:
-      "Choose the player you want to support. Your name, family name or business name is printed on the back of that player's Have My Back T-shirt, alongside their other supporters.",
+      "We won 1st place the last 3 years and we need your help to get to 4. Choose the player you want to support and your name, family name or business name is printed on the back of that player's shirt. $500 puts it on every player's and coach's shirt.",
     href: '/have-my-back',
     icon: <FaHeart className="text-3xl" />,
     color: 'from-yellow-400 to-yellow-600',
-    image: '/images/have-my-back-flyer.webp',
+    image: '/images/have-my-back-nationals-flyer.webp',
   },
   {
     key: 'car-decals',

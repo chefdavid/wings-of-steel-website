@@ -137,7 +137,7 @@ const Navigation = () => {
           {
             title: 'Upcoming Events',
             items: [
-              { name: 'Have My Back', href: '/have-my-back', isHashLink: false, description: "Your name on a player's shirt, from $25", eventKey: 'have-my-back' },
+              { name: 'Have My Back for Nationals', href: '/have-my-back', isHashLink: false, description: "Your name on a player's shirt, from $25", eventKey: 'have-my-back' },
               { name: 'Car Decals Fundraiser', href: '/car-decals', isHashLink: false, description: '$12 each, with your number', eventKey: 'car-decals' },
               { name: '25th Anniversary Alumni Game', href: '/alumni-game', isHashLink: false, description: 'Feb 20 — Register to play', eventKey: 'alumni-game' },
               { name: 'Topgolf Fundraiser', href: '/topgolf', isHashLink: false, description: 'Oct 25 — $25/person', eventKey: 'topgolf' },

@@ -18,7 +18,7 @@ alter table public.donations
   add column if not exists show_on_site boolean;
 
 comment on column public.donations.supporter_tier is
-  'Have My Back: individual ($25), family ($50) or business ($100), per shirt.';
+  'Have My Back: individual ($25), family ($50) or business ($100), per shirt; all ($500) is every player and coach.';
 comment on column public.donations.shirt_name is
   'Have My Back: the name to print on the shirt, exactly as the supporter typed it.';
 comment on column public.donations.show_on_site is
@@ -28,7 +28,7 @@ alter table public.donations
   drop constraint if exists donations_supporter_tier_check;
 alter table public.donations
   add constraint donations_supporter_tier_check
-  check (supporter_tier is null or supporter_tier in ('individual', 'family', 'business'));
+  check (supporter_tier is null or supporter_tier in ('individual', 'family', 'business', 'all'));
 
 -- One row per shirt the name goes on. A player, a coach, or neither: neither
 -- means "wherever it is needed most" and someone assigns it in the admin.

@@ -27,6 +27,7 @@ const HAVE_MY_BACK_TIERS = {
   individual: 'Individual Supporter',
   family: 'Family Supporter',
   business: 'Business Supporter',
+  all: 'All Players Sponsor',
 };
 
 // Who hears about each Have My Back sale. The addresses and numbers live in
@@ -421,8 +422,11 @@ async function sendThankYouEmail(donation) {
   const isHaveMyBack = thankYouEventTag === HAVE_MY_BACK_TAG;
   // One payment can back several people: player_name is the list, joined with "; ".
   const backedList = (donation.player_name || '').split('; ').filter(Boolean);
-  const backedPlayer = backedList.length === 1 && backedList[0] !== 'Where needed most' ? backedList[0] : null;
-  const backedMany = backedList.length > 1;
+  // The $500 level: the name goes on every player's and coach's shirt.
+  const backedEveryone = donation.supporter_tier === 'all';
+  const backedPlayer =
+    !backedEveryone && backedList.length === 1 && backedList[0] !== 'Where needed most' ? backedList[0] : null;
+  const backedMany = !backedEveryone && backedList.length > 1;
   const thankYouSubject = isHaveMyBack
     ? `Thank you for having ${backedPlayer ? `${backedPlayer}'s` : 'our'} back - Wings of Steel`
     : thankYouEventTag === 'golf-outing'
@@ -509,7 +513,9 @@ async function sendThankYouEmail(donation) {
         ` : isHaveMyBack ? `
         <p style="margin-bottom: 20px;">
           Thank you for having ${backedPlayer ? `<strong>${escapeHtml(backedPlayer)}</strong>'s` : 'our'} back.
-          ${backedPlayer
+          ${backedEveryone
+            ? `Your name goes on the back of every player's and coach's Have My Back shirt. You are sponsoring the whole team's trip to nationals.`
+            : backedPlayer
             ? `Your name goes on the back of ${escapeHtml(backedPlayer)}'s Have My Back shirt, alongside their other supporters.`
             : backedMany
             ? `Your name goes on the back of ${backedList.length} Have My Back shirts: ${escapeHtml(backedList.join(', '))}.`

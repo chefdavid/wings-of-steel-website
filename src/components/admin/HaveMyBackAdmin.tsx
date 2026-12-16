@@ -312,8 +312,10 @@ const HaveMyBackAdmin = () => {
             <input id="hmba-shirt" required maxLength={HMB_SHIRT_NAME_MAX} value={offline.shirtName} onChange={(e) => setOffline({ ...offline, shirtName: e.target.value })} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="hmba-player" className={labelClass}>Player</label>
-            <select id="hmba-player" value={offline.playerId} onChange={(e) => setOffline({ ...offline, playerId: e.target.value })} className={inputClass}>
+            <label htmlFor="hmba-player" className={labelClass}>
+              {offline.tier === 'all' ? 'Player (not needed: goes on every shirt)' : 'Player'}
+            </label>
+            <select id="hmba-player" disabled={offline.tier === 'all'} value={offline.playerId} onChange={(e) => setOffline({ ...offline, playerId: e.target.value })} className={inputClass}>
               {playerOptions}
             </select>
           </div>
