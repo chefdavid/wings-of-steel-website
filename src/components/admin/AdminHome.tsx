@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabaseClient';
 import { DECAL_EVENT_TAG } from '../../data/carDecals';
+import { HMB_EVENT_TAG } from '../../data/haveMyBack';
 import { rangeBounds } from './DonationAnalysis';
 import { STORE_ORDERS_ENDPOINT, type StoreOrder } from './StoreOrdersAdmin';
 
@@ -151,6 +152,11 @@ const AdminHome = ({ onGo }: Props) => {
   const decalsToMake = derive(donations, (rows: DonationRow[]) =>
     rows.filter((r) => r.event_tag === DECAL_EVENT_TAG && r.payment_status === 'succeeded' && !r.fulfilled_at).length,
   );
+  const hmbRecent = derive(donations, (rows: DonationRow[]) =>
+    rows.filter(
+      (r) => r.event_tag === HMB_EVENT_TAG && r.payment_status === 'succeeded' && new Date(r.created_at) >= weekAgo,
+    ).length,
+  );
   const unfinished = derive(donations, (rows: DonationRow[]) =>
     rows.filter(
       (r) => (r.payment_status === 'pending' || r.payment_status === 'canceled') && new Date(r.created_at) >= weekAgo,
@@ -183,6 +189,7 @@ const AdminHome = ({ onGo }: Props) => {
         <h3 className="mb-2 text-lg font-semibold text-gray-900">Needs doing</h3>
         <div className="space-y-2">
           {action('Car decal orders to make', 'car-decals', decalsToMake)}
+          {action('Have My Back supporters, last 7 days', 'have-my-back', hmbRecent)}
           {action('New player registrations', 'registrations', players)}
           {action('Alumni game sign-ups, last 7 days', 'alumni-game', alumniRecent)}
           {action('Unfinished checkouts, last 7 days', 'donations', unfinished)}

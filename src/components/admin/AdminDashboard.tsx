@@ -62,7 +62,7 @@ const menuGroups: MenuGroup[] = [
     icon: FaCalendarAlt,
     items: [
       { id: 'car-decals', label: 'Car Decals', icon: FaCar },
-      { id: 'have-my-back', label: 'Have My Back', icon: FaHeart },
+      { id: 'have-my-back', label: 'Have My Back for Nationals', icon: FaHeart },
       { id: 'alumni-game', label: 'Alumni Game Sign-Ups', icon: FaHockeyPuck },
       { id: 'golf-outing', label: 'Golf Outing', icon: FaGolfBall },
       { id: 'topgolf', label: 'Topgolf', icon: FaGolfBall },

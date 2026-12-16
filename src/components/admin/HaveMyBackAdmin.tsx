@@ -130,6 +130,20 @@ const HaveMyBackAdmin = () => {
   const paid = useMemo(() => rows.filter((r) => r.payment_status === 'succeeded'), [rows]);
   const raised = paid.reduce((sum, r) => sum + r.share, 0);
   const unassigned = paid.filter((r) => !r.player_id && !r.coach_id);
+  // Tracking: one payment can cover many shirts, so count payments once.
+  const payments = useMemo(() => {
+    const seen = new Map<string, Row>();
+    paid.forEach((r) => { if (!seen.has(r.donation_id)) seen.set(r.donation_id, r); });
+    return [...seen.values()];
+  }, [paid]);
+  const byLevel = HMB_TIERS.map((t) => {
+    const mine = payments.filter((r) => r.supporter_tier === t.id);
+    return { tier: t, count: mine.length, total: mine.reduce((sum, r) => sum + Number(r.amount), 0) };
+  });
+  const paperForms = payments.filter((r) => !r.stripe_payment_intent_id).length;
+  const noSupporters =
+    players.filter((p) => !paid.some((r) => r.player_id === p.id)).length +
+    coaches.filter((c) => !paid.some((r) => r.coach_id === c.id)).length;
   const playerById = (id: string | null) => players.find((p) => p.id === id);
   const coachById = (id: string | null) => coaches.find((c) => c.id === id);
   const playerLabel = (r: Row) => {
@@ -254,7 +268,7 @@ const HaveMyBackAdmin = () => {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-gray-700">Have My Back · names for the back of each player's and coach's shirt</p>
+          <p className="text-gray-700">Have My Back for Nationals · names for the back of each player's and coach's shirt</p>
           <p className="mt-1 text-3xl font-bold text-gray-900">
             {loading ? 'Loading' : `${paid.length} ${paid.length === 1 ? 'shirt name' : 'shirt names'} · ${money(raised)} raised`}
           </p>
@@ -372,6 +386,45 @@ const HaveMyBackAdmin = () => {
             </button>
           </div>
         </form>
+      )}
+
+      {!loading && (
+        <div className="rounded-xl bg-white p-5 shadow-sm">
+          <h3 className="mb-3 font-bold text-gray-900">Tracking</h3>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[
+              { label: 'Raised', value: money(raised) },
+              { label: 'Paid supporters', value: String(payments.length), note: `${paperForms} by paper form` },
+              { label: 'Names to print', value: String(paid.length) },
+              { label: 'Players and coaches with no supporter yet', value: String(noSupporters) },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg bg-gray-50 p-3">
+                <dt className="text-sm text-gray-700">{item.label}</dt>
+                <dd className="text-2xl font-bold text-gray-900">{item.value}</dd>
+                {item.note && <dd className="text-xs text-gray-600">{item.note}</dd>}
+              </div>
+            ))}
+          </dl>
+          <table className="mt-4 w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-700">
+                <th className="py-2 font-semibold">Level</th>
+                <th className="py-2 text-right font-semibold">Supporters</th>
+                <th className="py-2 text-right font-semibold">Money</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byLevel.map(({ tier, count, total }) => (
+                <tr key={tier.id} className="border-b border-gray-100 text-gray-900">
+                  <td className="py-2">{tier.label} (${tier.amount})</td>
+                  <td className="py-2 text-right">{count}</td>
+                  <td className="py-2 text-right">{money(total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-gray-600">Money includes any extra gift added at checkout.</p>
+        </div>
       )}
 
       {unassigned.length > 0 && (

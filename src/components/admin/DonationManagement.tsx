@@ -132,7 +132,7 @@ const DonationManagement = () => {
     if (tag === 'topgolf-adult') return long ? 'Topgolf Fundraiser — Adult Team' : 'Topgolf — Adult';
     if (tag === 'hockey-for-a-cause') return 'Hockey for a Cause';
     if (tag === 'car-decals-2026-27') return 'Car Decals';
-    if (tag === 'have-my-back-2026-27') return 'Have My Back';
+    if (tag === 'have-my-back-2026-27') return 'Have My Back for Nationals';
     if (tag === 'golf-outing') {
       return !long && d.message?.startsWith('Golf Outing Sponsorship:')
         ? d.message.replace('Golf Outing Sponsorship: ', '')
@@ -363,7 +363,7 @@ const DonationManagement = () => {
               <option value="general-donation">General Donations</option>
               <option value="player-donation">Player &amp; Coach Donations</option>
               <option value="car-decals-2026-27">Car Decals</option>
-              <option value="have-my-back-2026-27">Have My Back</option>
+              <option value="have-my-back-2026-27">Have My Back for Nationals</option>
               <option value="hockey-for-a-cause">Hockey for a Cause</option>
               <option value="golf-outing">Golf Outing</option>
             </select>
