@@ -23,8 +23,9 @@ import PressStoriesManagement from './PressStoriesManagement';
 import StoreOrdersAdmin from './StoreOrdersAdmin';
 import SponsorsAdmin from './SponsorsAdmin';
 import AdminHome from './AdminHome';
+import WhoBacksWho from './WhoBacksWho';
 
-type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'have-my-back' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'sponsors' | 'registrations';
+type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'have-my-back' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'sponsors' | 'registrations' | 'who-backs-who';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -50,6 +51,7 @@ const menuGroups: MenuGroup[] = [
     label: 'Money',
     icon: FaDollarSign,
     items: [
+      { id: 'who-backs-who', label: "Who's Backing Who", icon: FaUsers },
       { id: 'donations', label: 'Donations', icon: FaHeart },
       { id: 'donation-goals', label: 'Donation Goals', icon: FaChartLine },
       { id: 'store-orders', label: 'Store Orders', icon: FaShoppingBag },
@@ -124,6 +126,8 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         return <EventVisibilityManagement />;
       case 'registrations':
         return <RegistrationManagement />;
+      case 'who-backs-who':
+        return <WhoBacksWho />;
       case 'donations':
         return <DonationManagement />;
       case 'donation-goals':
