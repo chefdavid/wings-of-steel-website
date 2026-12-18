@@ -1,0 +1,558 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Check, Copy, Download, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { supabase } from '../../lib/supabaseClient';
+import { getTeamCoaches, getTeamPlayers } from '../../utils/teamQueries';
+import type { CoachWithTeams, PlayerWithTeams } from '../../types/database';
+import {
+  HMB_EVENT_TAG,
+  HMB_SHIRT_NAME_MAX,
+  HMB_TIERS,
+  hmbCoachLink,
+  hmbPlayerLink,
+  hmbTier,
+  type SupporterTier,
+} from '../../data/haveMyBack';
+
+// Have My Back admin: the shirt list. Each payment is a `donations` row tagged
+// HMB_EVENT_TAG, and each shirt its name goes on is a `have_my_back_backings`
+// row (a player, a coach, or nobody yet). The table below is one line per
+// shirt. Online sales arrive paid through Stripe; the paper form on the flyer
+// (cash or check) is typed in here so the printer gets one complete list.
+//
+// Reads straight from the browser, the way the Donations screen does. Saves
+// go through the admin-have-my-back function, which asks for the admin
+// passcode. Colours are inherited from the admin <main>.
+
+interface Row {
+  /** The backing (one shirt). */
+  id: string;
+  donation_id: string;
+  coach_id: string | null;
+  /** How many shirts the payment covers, and this shirt's share of it. */
+  shirts: number;
+  share: number;
+  created_at: string;
+  donor_name: string;
+  donor_email: string;
+  donor_phone: string | null;
+  amount: number;
+  payment_status: string;
+  stripe_payment_intent_id: string | null;
+  message: string | null;
+  player_id: string | null;
+  player_name: string | null;
+  supporter_tier: SupporterTier | null;
+  shirt_name: string | null;
+}
+
+const COLUMNS =
+  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, message, player_name, supporter_tier, shirt_name';
+const PASSCODE_KEY = 'wos-sponsors-passcode';
+
+const UNASSIGNED = '';
+const EMPTY_OFFLINE = {
+  playerId: UNASSIGNED,
+  tier: 'individual' as SupporterTier,
+  shirtName: '',
+  supporterName: '',
+  email: '',
+  phone: '',
+  amount: '25',
+  paidBy: 'Cash',
+};
+
+const inputClass =
+  'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 placeholder-gray-500 focus:border-steel-blue focus:outline-none focus:ring-2 focus:ring-steel-blue';
+const labelClass = 'mb-1 block text-sm font-semibold text-gray-800';
+
+const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+const money = (n: number) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`;
+const playerName = (p: PlayerWithTeams) => `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name;
+const coachName = (c: CoachWithTeams) => `Coach ${`${c.first_name || ''} ${c.last_name || ''}`.trim() || c.name}`;
+
+const HaveMyBackAdmin = () => {
+  const [rows, setRows] = useState<Row[]>([]);
+  const [unfinished, setUnfinished] = useState(0);
+  const [players, setPlayers] = useState<PlayerWithTeams[]>([]);
+  const [coaches, setCoaches] = useState<CoachWithTeams[]>([]);
+  const [passcode, setPasscode] = useState('');
+  const [needPasscode, setNeedPasscode] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ id: string; shirtName: string; playerId: string } | null>(null);
+  const [offline, setOffline] = useState<typeof EMPTY_OFFLINE | null>(null);
+  const [copied, setCopied] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    const { data, error: loadError } = await supabase
+      .from('donations')
+      .select(COLUMNS)
+      .eq('event_tag', HMB_EVENT_TAG)
+      .order('created_at', { ascending: false });
+    const donations = (data as Omit<Row, 'donation_id' | 'player_id' | 'coach_id' | 'shirts' | 'share'>[] | null) ?? [];
+    const { data: backings, error: backingError } = donations.length
+      ? await supabase
+          .from('have_my_back_backings')
+          .select('id, donation_id, player_id, coach_id, created_at')
+          .in('donation_id', donations.map((d) => d.id))
+          .order('created_at', { ascending: true })
+      : { data: [], error: null };
+    const problem = loadError || backingError;
+    if (problem) setError(`The supporters did not load: ${problem.message}`);
+    setUnfinished(donations.filter((d) => d.payment_status === 'pending').length);
+    // One line per shirt.
+    setRows(
+      donations.flatMap((d) => {
+        const mine = (backings ?? []).filter((b) => b.donation_id === d.id);
+        return mine.map((b) => ({
+          ...d,
+          id: b.id,
+          donation_id: d.id,
+          player_id: b.player_id,
+          coach_id: b.coach_id,
+          shirts: mine.length,
+          share: Number(d.amount) / mine.length,
+        }));
+      })
+    );
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    load();
+    getTeamPlayers('youth').then(setPlayers);
+    getTeamCoaches('youth').then((staff) => setCoaches(staff.filter((c) => !!c.id)));
+  }, [load]);
+
+  const paid = useMemo(() => rows.filter((r) => r.payment_status === 'succeeded'), [rows]);
+  const raised = paid.reduce((sum, r) => sum + r.share, 0);
+  const unassigned = paid.filter((r) => !r.player_id && !r.coach_id);
+  // Tracking: one payment can cover many shirts, so count payments once.
+  const payments = useMemo(() => {
+    const seen = new Map<string, Row>();
+    paid.forEach((r) => { if (!seen.has(r.donation_id)) seen.set(r.donation_id, r); });
+    return [...seen.values()];
+  }, [paid]);
+  const byLevel = HMB_TIERS.map((t) => {
+    const mine = payments.filter((r) => r.supporter_tier === t.id);
+    return { tier: t, count: mine.length, total: mine.reduce((sum, r) => sum + Number(r.amount), 0) };
+  });
+  const paperForms = payments.filter((r) => !r.stripe_payment_intent_id).length;
+  const noSupporters =
+    players.filter((p) => !paid.some((r) => r.player_id === p.id)).length +
+    coaches.filter((c) => !paid.some((r) => r.coach_id === c.id)).length;
+  const playerById = (id: string | null) => players.find((p) => p.id === id);
+  const coachById = (id: string | null) => coaches.find((c) => c.id === id);
+  const playerLabel = (r: Row) => {
+    const p = playerById(r.player_id);
+    if (p) return `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`;
+    const c = coachById(r.coach_id);
+    if (c) return coachName(c);
+    return r.player_id || r.coach_id ? 'No longer on the roster' : 'Needs a player';
+  };
+
+  // Saves go through the function, which checks the admin passcode.
+  const send = async (body: Record<string, unknown>) => {
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/.netlify/functions/admin-have-my-back', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Passcode': sessionStorage.getItem(PASSCODE_KEY) || '' },
+        body: JSON.stringify(body),
+      });
+      const result = await response.json().catch(() => null);
+      if (response.ok) return true;
+      if (result?.code === 'passcode') {
+        sessionStorage.removeItem(PASSCODE_KEY);
+        setNeedPasscode(true);
+      }
+      setError(result?.error || 'That did not save. Please try again.');
+      return false;
+    } catch {
+      setError('That did not save. Check the connection and try again.');
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    const shirtName = editing.shirtName.replace(/\s+/g, ' ').trim();
+    if (!shirtName) return setError('The name on the shirt cannot be blank.');
+    if (!(await send({ action: 'edit', backingId: editing.id, shirtName, personId: editing.playerId }))) return;
+    setEditing(null);
+    load();
+  };
+
+  const saveOffline = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!offline) return;
+    const shirtName = offline.shirtName.replace(/\s+/g, ' ').trim();
+    const amount = Number(offline.amount);
+    if (!shirtName) return setError('Enter the name to print on the shirt.');
+    if (!offline.supporterName.trim()) return setError("Enter the supporter's name.");
+    if (!(amount > 0)) return setError('Enter the amount received.');
+    const saved = await send({
+      action: 'offline',
+      personId: offline.playerId,
+      tier: offline.tier,
+      shirtName,
+      supporterName: offline.supporterName.trim(),
+      email: offline.email.trim(),
+      phone: offline.phone.trim(),
+      amount,
+      paidBy: offline.paidBy,
+    });
+    if (!saved) return;
+    setOffline(null);
+    load();
+  };
+
+  const copyLink = async (id: string, path: string) => {
+    await navigator.clipboard.writeText(`https://wingsofsteel.org${path}`);
+    setCopied(id);
+    setTimeout(() => setCopied(''), 2000);
+  };
+
+  const exportCsv = () => {
+    const sorted = [...paid].sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'en', { numeric: true }));
+    const lines = [
+      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Date'].map(csvCell).join(','),
+      ...sorted.map((r) =>
+        [
+          playerLabel(r),
+          r.shirt_name,
+          hmbTier(r.supporter_tier)?.label ?? '',
+          r.share.toFixed(2),
+          r.donor_name,
+          r.donor_email,
+          r.donor_phone,
+          r.stripe_payment_intent_id ? 'Card (website)' : r.message || 'Paper form',
+          new Date(r.created_at).toLocaleDateString('en-US'),
+        ]
+          .map(csvCell)
+          .join(',')
+      ),
+    ];
+    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'have-my-back-shirt-list.csv';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const playerOptions = (
+    <>
+      <option value={UNASSIGNED}>Needs a player (where needed most)</option>
+      {players.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.jersey_number ? `#${p.jersey_number} ` : ''}
+          {playerName(p)}
+        </option>
+      ))}
+      {coaches.map((c) => (
+        <option key={c.id} value={c.id}>
+          {coachName(c)}
+        </option>
+      ))}
+    </>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-gray-700">Have My Back for Nationals · names for the back of each player's and coach's shirt</p>
+          <p className="mt-1 text-3xl font-bold text-gray-900">
+            {loading ? 'Loading' : `${paid.length} ${paid.length === 1 ? 'shirt name' : 'shirt names'} · ${money(raised)} raised`}
+          </p>
+          {unfinished > 0 && (
+            <p className="mt-1 text-sm text-gray-700">
+              {unfinished} unfinished {unfinished === 1 ? 'checkout is' : 'checkouts are'} not shown. They appear here once paid.
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60">
+            <RefreshCw size={16} aria-hidden="true" />
+            Refresh
+          </button>
+          <button onClick={() => { setError(''); setOffline(EMPTY_OFFLINE); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
+            <Plus size={16} aria-hidden="true" />
+            Add a paper form
+          </button>
+          <button onClick={exportCsv} disabled={paid.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 font-semibold text-white hover:bg-dark-steel disabled:opacity-60">
+            <Download size={16} aria-hidden="true" />
+            Download shirt list
+          </button>
+        </div>
+      </div>
+
+      {error && <p role="alert" className="rounded-lg bg-red-50 p-4 font-medium text-red-800">{error}</p>}
+
+      {needPasscode && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!passcode.trim()) return;
+            sessionStorage.setItem(PASSCODE_KEY, passcode.trim());
+            setPasscode('');
+            setNeedPasscode(false);
+            setError('');
+          }}
+          className="flex flex-wrap items-end gap-3 rounded-lg border border-yellow-300 bg-yellow-50 p-4"
+        >
+          <div>
+            <label htmlFor="hmba-passcode" className={labelClass}>Admin passcode, then save again</label>
+            <input id="hmba-passcode" type="password" autoComplete="off" value={passcode} onChange={(e) => setPasscode(e.target.value)} className={inputClass} />
+          </div>
+          <button type="submit" className="rounded-lg bg-steel-blue px-4 py-2 font-semibold text-white hover:bg-dark-steel">
+            Use this passcode
+          </button>
+        </form>
+      )}
+
+      {offline && (
+        <form onSubmit={saveOffline} className="grid gap-4 rounded-xl bg-white p-5 shadow-sm md:grid-cols-2">
+          <h3 className="font-bold text-gray-900 md:col-span-2">Add a paper form (cash or check)</h3>
+          <div>
+            <label htmlFor="hmba-shirt" className={labelClass}>Name to print on the shirt</label>
+            <input id="hmba-shirt" required maxLength={HMB_SHIRT_NAME_MAX} value={offline.shirtName} onChange={(e) => setOffline({ ...offline, shirtName: e.target.value })} className={inputClass} />
+          </div>
+          <div>
+            <label htmlFor="hmba-player" className={labelClass}>
+              {offline.tier === 'all' ? 'Player (not needed: goes on every shirt)' : 'Player'}
+            </label>
+            <select id="hmba-player" disabled={offline.tier === 'all'} value={offline.playerId} onChange={(e) => setOffline({ ...offline, playerId: e.target.value })} className={inputClass}>
+              {playerOptions}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="hmba-tier" className={labelClass}>Level</label>
+            <select
+              id="hmba-tier"
+              value={offline.tier}
+              onChange={(e) => {
+                const tier = e.target.value as SupporterTier;
+                setOffline({ ...offline, tier, amount: String(hmbTier(tier)?.amount ?? offline.amount) });
+              }}
+              className={inputClass}
+            >
+              {HMB_TIERS.map((t) => (
+                <option key={t.id} value={t.id}>{t.label} (${t.amount})</option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="hmba-amount" className={labelClass}>Amount received</label>
+              <input id="hmba-amount" type="number" min="1" step="1" required value={offline.amount} onChange={(e) => setOffline({ ...offline, amount: e.target.value })} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="hmba-paid" className={labelClass}>Paid by</label>
+              <select id="hmba-paid" value={offline.paidBy} onChange={(e) => setOffline({ ...offline, paidBy: e.target.value })} className={inputClass}>
+                <option>Cash</option>
+                <option>Check</option>
+                <option>Other</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label htmlFor="hmba-name" className={labelClass}>Supporter name</label>
+            <input id="hmba-name" required maxLength={120} value={offline.supporterName} onChange={(e) => setOffline({ ...offline, supporterName: e.target.value })} className={inputClass} />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="hmba-email" className={labelClass}>Email</label>
+              <input id="hmba-email" type="email" maxLength={200} value={offline.email} onChange={(e) => setOffline({ ...offline, email: e.target.value })} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="hmba-phone" className={labelClass}>Phone</label>
+              <input id="hmba-phone" type="tel" maxLength={40} value={offline.phone} onChange={(e) => setOffline({ ...offline, phone: e.target.value })} className={inputClass} />
+            </div>
+          </div>
+          <div className="flex gap-2 md:col-span-2">
+            <button type="submit" disabled={busy} className="rounded-lg bg-steel-blue px-5 py-2 font-semibold text-white hover:bg-dark-steel disabled:opacity-60">
+              {busy ? 'Saving' : 'Save supporter'}
+            </button>
+            <button type="button" onClick={() => setOffline(null)} className="rounded-lg border border-gray-300 bg-white px-5 py-2 font-semibold text-gray-800 hover:bg-gray-50">
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {!loading && (
+        <div className="rounded-xl bg-white p-5 shadow-sm">
+          <h3 className="mb-3 font-bold text-gray-900">Tracking</h3>
+          <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            {[
+              { label: 'Raised', value: money(raised) },
+              { label: 'Paid supporters', value: String(payments.length), note: `${paperForms} by paper form` },
+              { label: 'Names to print', value: String(paid.length) },
+              { label: 'Players and coaches with no supporter yet', value: String(noSupporters) },
+            ].map((item) => (
+              <div key={item.label} className="rounded-lg bg-gray-50 p-3">
+                <dt className="text-sm text-gray-700">{item.label}</dt>
+                <dd className="text-2xl font-bold text-gray-900">{item.value}</dd>
+                {item.note && <dd className="text-xs text-gray-600">{item.note}</dd>}
+              </div>
+            ))}
+          </dl>
+          <table className="mt-4 w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-gray-200 text-gray-700">
+                <th className="py-2 font-semibold">Level</th>
+                <th className="py-2 text-right font-semibold">Supporters</th>
+                <th className="py-2 text-right font-semibold">Money</th>
+              </tr>
+            </thead>
+            <tbody>
+              {byLevel.map(({ tier, count, total }) => (
+                <tr key={tier.id} className="border-b border-gray-100 text-gray-900">
+                  <td className="py-2">{tier.label} (${tier.amount})</td>
+                  <td className="py-2 text-right">{count}</td>
+                  <td className="py-2 text-right">{money(total)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="mt-2 text-xs text-gray-600">Money includes any extra gift added at checkout.</p>
+        </div>
+      )}
+
+      {unassigned.length > 0 && (
+        <p className="rounded-lg bg-yellow-50 p-4 font-medium text-yellow-900">
+          {unassigned.length} {unassigned.length === 1 ? 'name is' : 'names are'} for "wherever it is needed most".
+          Give each one a player in the table below before the shirts are printed.
+        </p>
+      )}
+
+      <div className="rounded-xl bg-white p-5 shadow-sm">
+        <h3 className="mb-1 font-bold text-gray-900">By player and coach</h3>
+        <p className="mb-4 text-sm text-gray-700">
+          Everyone has their own sign-up link. Copy it and send it to the family to share.
+        </p>
+        <ul className="grid gap-3 md:grid-cols-2">
+          {[
+            ...players.map((p) => ({
+              id: p.id,
+              label: `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`,
+              path: hmbPlayerLink(p.id),
+              names: paid.filter((r) => r.player_id === p.id),
+            })),
+            ...coaches.map((c) => ({
+              id: c.id,
+              label: coachName(c),
+              path: hmbCoachLink(c.id),
+              names: paid.filter((r) => r.coach_id === c.id),
+            })),
+          ].map((person) => (
+            <li key={person.id} className="rounded-lg border border-gray-200 p-3">
+              <div className="flex items-start justify-between gap-2">
+                <p className="font-semibold text-gray-900">
+                  {person.label}{' '}
+                  <span className="font-normal text-gray-700">
+                    · {person.names.length} {person.names.length === 1 ? 'name' : 'names'}
+                  </span>
+                </p>
+                <button onClick={() => copyLink(person.id, person.path)} className="inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50">
+                  {copied === person.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copied === person.id ? 'Copied' : 'Copy link'}
+                </button>
+              </div>
+              {person.names.length > 0 && (
+                <p className="mt-1 text-sm text-gray-800">{person.names.map((r) => r.shirt_name).join(' · ')}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50 text-gray-800">
+            <tr>
+              <th className="px-4 py-3 font-semibold">Name on shirt</th>
+              <th className="px-4 py-3 font-semibold">Player or coach</th>
+              <th className="px-4 py-3 font-semibold">Level</th>
+              <th className="px-4 py-3 font-semibold">Paid</th>
+              <th className="px-4 py-3 font-semibold">Supporter</th>
+              <th className="px-4 py-3 font-semibold">Date</th>
+              <th className="px-4 py-3"><span className="sr-only">Edit</span></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-100">
+            {paid.length === 0 && !loading && (
+              <tr>
+                <td colSpan={7} className="px-4 py-8 text-center text-gray-700">No supporters yet.</td>
+              </tr>
+            )}
+            {paid.map((r) => {
+              const isEditing = editing?.id === r.id;
+              return (
+                <tr key={r.id} className={!r.player_id && !r.coach_id ? 'bg-yellow-50' : undefined}>
+                  <td className="px-4 py-3 font-semibold text-gray-900">
+                    {isEditing ? (
+                      <input aria-label="Name on shirt" maxLength={HMB_SHIRT_NAME_MAX} value={editing.shirtName} onChange={(e) => setEditing({ ...editing, shirtName: e.target.value })} className={inputClass} />
+                    ) : (
+                      r.shirt_name
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-gray-900">
+                    {isEditing ? (
+                      <select aria-label="Player or coach" value={editing.playerId} onChange={(e) => setEditing({ ...editing, playerId: e.target.value })} className={inputClass}>
+                        {playerOptions}
+                      </select>
+                    ) : (
+                      playerLabel(r)
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-gray-800">{hmbTier(r.supporter_tier)?.label.replace(' Supporter', '') ?? ''}</td>
+                  <td className="px-4 py-3 text-gray-800">
+                    {money(r.share)}
+                    {r.shirts > 1 && <span className="block text-xs text-gray-600">of {money(r.amount)} for {r.shirts} shirts</span>}
+                    <span className="block text-xs text-gray-600">{r.stripe_payment_intent_id ? 'Card' : 'Paper form'}</span>
+                  </td>
+                  <td className="px-4 py-3 text-gray-800">
+                    {r.donor_name}
+                    <span className="block text-xs text-gray-600">{[r.donor_email, r.donor_phone].filter(Boolean).join(' · ')}</span>
+                  </td>
+                  <td className="px-4 py-3 text-gray-800">{new Date(r.created_at).toLocaleDateString('en-US')}</td>
+                  <td className="px-4 py-3 text-right">
+                    {isEditing ? (
+                      <span className="inline-flex gap-1">
+                        <button onClick={saveEdit} disabled={busy} aria-label="Save" className="rounded-md bg-steel-blue p-2 text-white hover:bg-dark-steel disabled:opacity-60">
+                          <Check size={16} aria-hidden="true" />
+                        </button>
+                        <button onClick={() => setEditing(null)} aria-label="Cancel" className="rounded-md border border-gray-300 p-2 text-gray-800 hover:bg-gray-50">
+                          <X size={16} aria-hidden="true" />
+                        </button>
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => { setError(''); setEditing({ id: r.id, shirtName: r.shirt_name ?? '', playerId: r.player_id ?? r.coach_id ?? UNASSIGNED }); }}
+                        aria-label={`Edit ${r.shirt_name}`}
+                        className="rounded-md border border-gray-300 p-2 text-gray-800 hover:bg-gray-50"
+                      >
+                        <Pencil size={16} aria-hidden="true" />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
+export default HaveMyBackAdmin;

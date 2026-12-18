@@ -1,5 +1,6 @@
 import { motion, AnimatePresence } from 'framer-motion';
 import { useState, useEffect, useCallback } from 'react';
+import { Link } from 'react-router-dom';
 import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
 import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
@@ -15,6 +16,9 @@ import CoachCardFront from './CoachCardFront';
 import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
+import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
+import { isDevPreview } from '../utils/devPreview';
+import { HMB_EVENT_KEY, hmbCoachLink, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
 
@@ -34,6 +38,16 @@ const Team = () => {
   const decalsOpen = !decalsLoading && isEventVisible(DECAL_EVENT_KEY) && !decalsAreClosed();
   // Every season's totals in one request, for the stat table on the card backs.
   const { players: seasonTotals } = usePlayerSeasonTotals(null);
+
+  // Have My Back: while the promotion is switched on, each player's card links
+  // to the sign-up with that player chosen, and the profile lists the names
+  // going on their shirt. Youth roster only, like the promotion itself.
+  const hmbOn =
+    currentTeam === 'youth' &&
+    !decalsLoading &&
+    (isEventVisible(HMB_EVENT_KEY) || isDevPreview());
+  const hmbOpen = hmbOn && !hmbIsClosed();
+  const { forPlayer: backersFor } = useHaveMyBackSupporters(hmbOn);
 
   // Player cards on a phone are about 165px wide, which puts the stat table on
   // the back at 6px type. So on touch devices a tap does not flip the small
@@ -182,6 +196,19 @@ const Team = () => {
                   </div>
                 </div>
                 </div>
+                {/* A sibling of the card, not a child: the card is one big
+                    button and a link cannot sit inside a button. */}
+                {hmbOpen && (
+                  <Link
+                    to={hmbPlayerLink(player.id)}
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
+                  >
+                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
+                    <span>
+                      Have {player.first_name}'s back
+                    </span>
+                  </Link>
+                )}
               </motion.div>
             ))}
             </div>
@@ -234,6 +261,8 @@ const Team = () => {
                   whileInView={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.5, delay: index * 0.1 }}
                   viewport={{ once: true }}
+                >
+                <div
                   role="button"
                   tabIndex={0}
                   aria-label={`View ${coach.first_name} ${coach.last_name}'s full profile`}
@@ -257,6 +286,16 @@ const Team = () => {
                       <CoachCardBack coach={coach} supporters={coach.id ? supporters.coaches[coach.id]?.count : 0} />
                     </div>
                   </div>
+                </div>
+                {hmbOpen && coach.id && (
+                  <Link
+                    to={hmbCoachLink(coach.id)}
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
+                  >
+                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
+                    <span>Have Coach {coach.first_name}'s back</span>
+                  </Link>
+                )}
                 </motion.div>
               ))}
             </div>
@@ -312,6 +351,16 @@ const Team = () => {
               />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
+              {hmbOpen && (
+                <Link
+                  to={hmbPlayerLink(zoomedPlayer.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                >
+                  <FaHeart aria-hidden="true" />
+                  Have {zoomedPlayer.first_name}'s back
+                </Link>
+              )}
               <button
                 type="button"
                 className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
@@ -534,6 +583,38 @@ const Team = () => {
                       </div>
                     </div>
                   </div>
+
+                  {hmbOn && (() => {
+                    const backers = backersFor(selectedPlayer.id);
+                    if (!hmbOpen && backers.length === 0) return null;
+                    return (
+                      <div className="mb-6 rounded-lg bg-[#14267F] p-5 text-white">
+                        <h3 className="font-sport text-2xl tracking-wide">
+                          {backers.length > 0 ? `Has ${selectedPlayer.first_name}'s back` : `Have ${selectedPlayer.first_name}'s back`}
+                        </h3>
+                        {backers.length > 0 ? (
+                          <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/90">
+                            {backers.map((b) => (
+                              <li key={b.id}>{b.shirt_name}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="mt-1 text-sm text-white/85">
+                            Be the first name on the back of {selectedPlayer.first_name}'s Have My Back shirt.
+                          </p>
+                        )}
+                        {hmbOpen && (
+                          <Link
+                            to={hmbPlayerLink(selectedPlayer.id)}
+                            className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-dark-steel hover:bg-yellow-300"
+                          >
+                            <FaHeart aria-hidden="true" />
+                            Add your name from $25
+                          </Link>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   <PlayerStatsSection playerId={selectedPlayer.id} />
                 </div>

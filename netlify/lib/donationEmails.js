@@ -20,6 +20,99 @@ const escapeHtml = (value) =>
 const listFromEnv = (value) =>
   (value || '').split(',').map((item) => item.trim()).filter(Boolean);
 
+// --- Have My Back ---------------------------------------------------------
+// Keep the tag and tier labels in step with have-my-back-checkout.js.
+const HAVE_MY_BACK_TAG = 'have-my-back-2026-27';
+const HAVE_MY_BACK_TIERS = {
+  individual: 'Individual Supporter',
+  family: 'Family Supporter',
+  business: 'Business Supporter',
+  all: 'All Players Sponsor',
+};
+
+// Who hears about each Have My Back sale. The addresses and numbers live in
+// Netlify env (HMB_NOTIFY_EMAILS, HMB_NOTIFY_SMS, comma separated), not here:
+// this repository is public.
+//
+// Texts go through Telnyx and need TELNYX_API_KEY and TELNYX_PHONE_NUMBER on
+// this site. Until those are set the text is skipped and logged; the email
+// still goes.
+async function sendHaveMyBackAlerts(donation) {
+  const tier = HAVE_MY_BACK_TIERS[donation.supporter_tier] || 'Supporter';
+  // player_name is the list from have-my-back-checkout, joined with "; ".
+  const player = (donation.player_name || 'Where needed most (to assign)').replace(/; /g, ', ');
+  const amount = `$${Number(donation.amount).toFixed(2).replace(/\.00$/, '')}`;
+
+  const emails = listFromEnv(process.env.HMB_NOTIFY_EMAILS);
+  const resendApiKey = process.env.RESEND_API_KEY;
+  if (emails.length && resendApiKey) {
+    const row = (label, value) => `
+      <tr>
+        <td style="padding: 8px 10px; border-bottom: 1px solid #eee; font-weight: bold;">${label}</td>
+        <td style="padding: 8px 10px; border-bottom: 1px solid #eee;">${escapeHtml(value)}</td>
+      </tr>`;
+    const html = `
+      <div style="font-family: Arial, sans-serif; color: #333; max-width: 560px; margin: 0 auto;">
+        <h1 style="background: #1e3a5f; color: #ffd700; font-size: 22px; padding: 18px; margin: 0; border-radius: 10px 10px 0 0;">Have My Back: new supporter</h1>
+        <div style="border: 1px solid #e0e0e0; border-top: none; padding: 20px; border-radius: 0 0 10px 10px;">
+          <p style="font-size: 18px; margin-top: 0;">Print <strong>${escapeHtml(donation.shirt_name)}</strong> on the shirt for: <strong>${escapeHtml(player)}</strong>.</p>
+          <table style="width: 100%; border-collapse: collapse;">
+            ${row('Name on shirt', donation.shirt_name)}
+            ${row('Player', player)}
+            ${row('Level', tier)}
+            ${row('Paid', amount)}
+            ${row('Supporter', donation.donor_name)}
+            ${row('Email', donation.donor_email)}
+            ${donation.donor_phone ? row('Phone', donation.donor_phone) : ''}
+          </table>
+          <p style="color: #666; font-size: 12px;">The full list is in the website admin under Events, Have My Back.</p>
+        </div>
+      </div>`;
+    try {
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from: process.env.RESEND_FROM_EMAIL || 'noreply@wingsofsteel.org',
+          to: emails,
+          subject: `Have My Back: ${donation.shirt_name} is backing ${player} (${amount})`,
+          html,
+        }),
+      });
+      if (!response.ok) throw new Error(`Resend API error: ${response.status} - ${await response.text()}`);
+    } catch (error) {
+      console.error('Have My Back alert email failed:', error);
+    }
+  } else {
+    console.log('Have My Back alert email skipped: HMB_NOTIFY_EMAILS or RESEND_API_KEY is not set');
+  }
+
+  const numbers = listFromEnv(process.env.HMB_NOTIFY_SMS);
+  const telnyxKey = process.env.TELNYX_API_KEY;
+  const telnyxFrom = process.env.TELNYX_PHONE_NUMBER;
+  if (!numbers.length || !telnyxKey || !telnyxFrom) {
+    console.log('Have My Back alert text skipped: HMB_NOTIFY_SMS, TELNYX_API_KEY or TELNYX_PHONE_NUMBER is not set');
+    return;
+  }
+  // Plain ASCII keeps it to one message segment.
+  const text =
+    `Wings of Steel - Have My Back: ${donation.shirt_name} backed ${player}. ${tier}, ${amount}.`
+      .replace(/[^\x20-\x7E]/g, '')
+      .slice(0, 300);
+  for (const to of numbers) {
+    try {
+      const response = await fetch('https://api.telnyx.com/v2/messages', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${telnyxKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: telnyxFrom, to, text }),
+      });
+      if (!response.ok) throw new Error(`Telnyx API error: ${response.status} - ${await response.text()}`);
+    } catch (error) {
+      console.error('Have My Back alert text failed:', error);
+    }
+  }
+}
+
 async function sendResendEmail({ to, subject, html }) {
   const resendApiKey = process.env.RESEND_API_KEY;
   if (!resendApiKey) {
@@ -173,6 +266,7 @@ async function sendAdminNotification(donation) {
     : eventTag === 'golf-outing' ? 'Tom Brake Memorial Golf Outing'
     : eventTag === 'hockey-for-a-cause' ? 'Hockey for a Cause'
     : eventTag === CAR_DECAL_TAG ? 'Car Decals'
+    : eventTag === HAVE_MY_BACK_TAG ? 'Have My Back'
     : eventTag ? eventTag.replace(/-/g, ' ')
     : 'General Donation';
 
@@ -217,8 +311,14 @@ async function sendAdminNotification(donation) {
           ` : ''}
           ${donation.player_name ? `
           <tr>
-            <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold;">In Honor Of:</td>
+            <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold;">${eventTag === HAVE_MY_BACK_TAG ? 'Backing:' : 'In Honor Of:'}</td>
             <td style="padding: 10px; border-bottom: 1px solid #eee;">${donation.player_name}</td>
+          </tr>
+          ` : ''}
+          ${donation.shirt_name ? `
+          <tr>
+            <td style="padding: 10px; border-bottom: 1px solid #eee; font-weight: bold;">Name on shirt:</td>
+            <td style="padding: 10px; border-bottom: 1px solid #eee;">${escapeHtml(donation.shirt_name)} (${HAVE_MY_BACK_TIERS[donation.supporter_tier] || 'Supporter'})</td>
           </tr>
           ` : ''}
           ${donation.team_type ? `
@@ -319,7 +419,17 @@ async function sendThankYouEmail(donation) {
   const companyName = donation.company_name ? ` on behalf of ${donation.company_name}` : '';
 
   const thankYouEventTag = donation.event_tag;
-  const thankYouSubject = thankYouEventTag === 'golf-outing'
+  const isHaveMyBack = thankYouEventTag === HAVE_MY_BACK_TAG;
+  // One payment can back several people: player_name is the list, joined with "; ".
+  const backedList = (donation.player_name || '').split('; ').filter(Boolean);
+  // The $500 level: the name goes on every player's and coach's shirt.
+  const backedEveryone = donation.supporter_tier === 'all';
+  const backedPlayer =
+    !backedEveryone && backedList.length === 1 && backedList[0] !== 'Where needed most' ? backedList[0] : null;
+  const backedMany = !backedEveryone && backedList.length > 1;
+  const thankYouSubject = isHaveMyBack
+    ? `Thank you for having ${backedPlayer ? `${backedPlayer}'s` : 'our'} back - Wings of Steel`
+    : thankYouEventTag === 'golf-outing'
     ? `Thank You for Registering — Tom Brake Memorial Golf Outing - ${amount}`
     : thankYouEventTag === 'hockey-for-a-cause'
     ? `Thank You — Hockey for a Cause - ${amount}`
@@ -400,6 +510,30 @@ async function sendThankYouEmail(donation) {
           charged a child to play, and money raised at this event is what keeps that
           true for the 2026-2027 season.
         </p>
+        ` : isHaveMyBack ? `
+        <p style="margin-bottom: 20px;">
+          Thank you for having ${backedPlayer ? `<strong>${escapeHtml(backedPlayer)}</strong>'s` : 'our'} back.
+          ${backedEveryone
+            ? `Your name goes on the back of every player's and coach's Have My Back shirt. You are sponsoring the whole team's trip to nationals.`
+            : backedPlayer
+            ? `Your name goes on the back of ${escapeHtml(backedPlayer)}'s Have My Back shirt, alongside their other supporters.`
+            : backedMany
+            ? `Your name goes on the back of ${backedList.length} Have My Back shirts: ${escapeHtml(backedList.join(', '))}.`
+            : 'We will put your name on the shirt of a player who needs supporters most.'}
+        </p>
+
+        <p style="margin-bottom: 20px;">
+          This is our 25th season helping children with disabilities get on the ice, and no
+          child has ever paid to play. Supporters like you are the reason.
+        </p>
+
+        <div style="background: #fff8e1; padding: 20px; border-radius: 5px; margin: 20px 0; border-left: 4px solid #f5b800;">
+          <p style="margin: 0 0 6px 0; color: #555; font-size: 13px; text-transform: uppercase; letter-spacing: 1px;">Printed on the shirt</p>
+          <p style="margin: 0; font-size: 22px; font-weight: bold; color: #1e3a5f;">${escapeHtml(donation.shirt_name)}</p>
+          <p style="margin: 10px 0 0 0; color: #555; font-size: 14px;">
+            Spelled wrong? Reply to info@wingsofsteel.org before the shirts go to print and we will fix it.
+          </p>
+        </div>
         ` : `
         <p style="margin-bottom: 20px;">
           On behalf of Wings of Steel, we want to express our heartfelt gratitude for your generous donation of <strong>${amount}</strong>${playerHonor}${companyName}.
@@ -436,7 +570,7 @@ async function sendThankYouEmail(donation) {
             </tr>
             ${donation.player_name ? `
             <tr>
-              <td style="padding: 8px 0; font-weight: bold;">In Honor Of:</td>
+              <td style="padding: 8px 0; font-weight: bold;">${isHaveMyBack ? 'Backing:' : 'In Honor Of:'}</td>
               <td style="padding: 8px 0; text-align: right;">${donation.player_name}</td>
             </tr>
             ` : ''}
@@ -535,6 +669,11 @@ export async function sendPaidDonationEmails(donation) {
   } else {
     await sendThankYouEmail(donation);
     await sendAdminNotification(donation);
+    // Have My Back: the volunteer running the shirt list hears about every
+    // sale straight away, by email and by text.
+    if (donation.event_tag === HAVE_MY_BACK_TAG) {
+      await sendHaveMyBackAlerts(donation);
+    }
   }
 }
 

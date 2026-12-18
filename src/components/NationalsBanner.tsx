@@ -1,16 +1,22 @@
 import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
-import { FaTrophy } from 'react-icons/fa';
+import { FaHeart } from 'react-icons/fa';
+import UsaHockeyLogo from './UsaHockeyLogo';
 import { useDonationGoals } from '../hooks/useDonationGoals';
+import { useEventVisibility } from '../hooks/useEventVisibility';
+import { isDevPreview } from '../utils/devPreview';
+import { HMB_EVENT_KEY, HMB_PATH, hmbIsClosed } from '../data/haveMyBack';
+import {
+  NATIONALS_DATES,
+  NATIONALS_INFO_URL,
+  NATIONALS_PLACE,
+  NATIONALS_TITLES,
+  SEASON_LINE,
+  nationalsIsOver,
+} from '../data/nationals';
 
-// 2027 USA Hockey Sled Hockey National Championships, April 29 - May 2, 2027,
-// Tech CU Arena, San Jose, CA (usahockey.com/disabledhockeyevents, read
-// 2026-12-15). The banner hides at 00:00 local the day after the final day.
-// Bump these for the next event.
-const EVENT_END_LOCAL = new Date('2027-05-03T00:00:00');
-const EVENT_DATES = 'April 29 – May 2, 2027';
-const EVENT_PLACE = 'Tech CU Arena, San Jose, CA';
-const EVENT_INFO_URL = 'https://www.usahockey.com/2027slednationals';
+// The event facts live in src/data/nationals.ts. The banner hides once the
+// event is over.
 
 const formatDollars = (amount: number) =>
   new Intl.NumberFormat('en-US', {
@@ -21,8 +27,14 @@ const formatDollars = (amount: number) =>
 
 const NationalsBanner = () => {
   const { activeGoal } = useDonationGoals();
+  // Have My Back raises money for the same trip, so its button sits here
+  // rather than in a banner of its own (the stack above the hero is tall
+  // enough). It shows while the promotion is switched on and still open.
+  const { isEventVisible, loading: visibilityLoading } = useEventVisibility();
+  const hmbOpen =
+    !visibilityLoading && (isEventVisible(HMB_EVENT_KEY) || isDevPreview()) && !hmbIsClosed();
 
-  if (Date.now() >= EVENT_END_LOCAL.getTime()) {
+  if (nationalsIsOver()) {
     return null;
   }
 
@@ -41,30 +53,58 @@ const NationalsBanner = () => {
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4">
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 lg:gap-6">
           <div className="flex items-center gap-4 text-center lg:text-left">
-            <FaTrophy className="hidden sm:block text-yellow-400 text-4xl flex-shrink-0" aria-hidden="true" />
+            <a
+              href={NATIONALS_INFO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="USA Hockey Sled Nationals tournament information"
+              className="hidden sm:block flex-shrink-0 hover:opacity-80 transition-opacity"
+            >
+              <UsaHockeyLogo className="w-28 h-14" />
+            </a>
             <div className="flex-1">
               <div className="text-yellow-400 text-xs sm:text-sm font-display font-bold tracking-widest uppercase">
-                National Champions 2024 · 2025 · 2026
+                National Champions {NATIONALS_TITLES}
               </div>
               <div className="text-white font-sport text-2xl sm:text-3xl leading-tight mt-1">
-                Help send the team to San Jose for a fourth
+                We won 1st place the last 3 years.{' '}
+                <span className="text-yellow-400">We need your help to get to 4.</span>
+              </div>
+              <div className="text-ice-blue text-sm sm:text-base font-semibold mt-1">{SEASON_LINE}.</div>
+              <div className="text-white text-sm sm:text-base mt-1">
+                {hmbOpen
+                  ? "Sponsor a player and your name goes on the back of their shirt, or just make a donation. Both help send the team to San Jose."
+                  : 'Make a donation to help send the team to San Jose.'}
               </div>
               <div className="text-ice-blue text-xs sm:text-sm mt-1">
-                USA Hockey Sled Nationals · {EVENT_DATES} · {EVENT_PLACE}
+                USA Hockey Sled Nationals · {NATIONALS_DATES} · {NATIONALS_PLACE}
                 {campaign && <> · Goal: {formatDollars(campaign.target_amount)}</>}
               </div>
             </div>
           </div>
 
           <div className="flex flex-wrap justify-center items-center gap-3 lg:flex-shrink-0">
+            {hmbOpen && (
+              <Link
+                to={`${HMB_PATH}#back-a-player`}
+                className="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-dark-steel font-bold text-sm sm:text-base px-5 py-2.5 rounded-md transition-colors"
+              >
+                <FaHeart aria-hidden="true" />
+                Sponsor a player
+              </Link>
+            )}
             <Link
               to="/donate"
-              className="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-dark-steel font-bold text-sm sm:text-base px-5 py-2.5 rounded-md transition-colors"
+              className={
+                hmbOpen
+                  ? 'inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/30 font-semibold text-sm sm:text-base px-5 py-2.5 rounded-md transition-colors'
+                  : 'inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-dark-steel font-bold text-sm sm:text-base px-5 py-2.5 rounded-md transition-colors'
+              }
             >
-              Send the team to nationals
+              Make a donation
             </Link>
             <a
-              href={EVENT_INFO_URL}
+              href={NATIONALS_INFO_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="text-ice-blue text-sm underline hover:text-yellow-400"

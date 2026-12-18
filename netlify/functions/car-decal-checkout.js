@@ -19,6 +19,13 @@ const MAX_TOTAL = 50;
 // Set to an ISO date-time to stop taking orders.
 const CLOSES_AT = null;
 
+// Estimate of the card fee (2.9% + $0.30), used for the "cover the fee" top-up.
+// Keep in step with CARD_FEE_* in create-donation-payment.js. The fee is worked
+// out here, never taken from the browser.
+const CARD_FEE_RATE = 0.029;
+const CARD_FEE_FIXED_CENTS = 30;
+const totalCentsCoveringFee = (cents) => Math.round((cents + CARD_FEE_FIXED_CENTS) / (1 - CARD_FEE_RATE));
+
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'Content-Type',
@@ -94,13 +101,17 @@ export const handler = async (event) => {
 
   const count = items.reduce((sum, item) => sum + item.quantity, 0);
   const amount = count * PRICE;
+  // The decals, then what the card is charged when the buyer covers the fee.
+  const feeCovered = payload.coverFee === true;
+  const chargeCents = feeCovered ? totalCentsCoveringFee(amount * 100) : amount * 100;
+  const charged = chargeCents / 100;
   const summary = items.map((item) => `${item.quantity} x #${item.number}`).join(', ');
 
   try {
     // The description is what shows on the Stripe dashboard and the payout
     // report, so it names the sale first.
     const paymentIntent = await stripe.paymentIntents.create({
-      amount: amount * 100,
+      amount: chargeCents,
       currency: 'usd',
       automatic_payment_methods: { enabled: true },
       description: `${EVENT_LABEL} - ${count} decal${count === 1 ? '' : 's'} (${summary}) - Wings of Steel`,
@@ -114,6 +125,8 @@ export const handler = async (event) => {
         decal_count: String(count),
         decal_items: summary.slice(0, 450),
         unit_price: String(PRICE),
+        gift_amount: amount.toFixed(2),
+        fee_covered: feeCovered ? ((chargeCents - amount * 100) / 100).toFixed(2) : '0',
         donor_name: buyerName,
         donor_email: email,
         donor_phone: phone,
@@ -127,7 +140,8 @@ export const handler = async (event) => {
         donor_name: buyerName,
         donor_email: email,
         donor_phone: phone || null,
-        amount,
+        // What the buyer pays, fee included, as donations do. ticket_amount is the decals alone.
+        amount: charged,
         donation_type: 'one-time',
         player_name: playerName || null,
         is_anonymous: false,
@@ -149,7 +163,7 @@ export const handler = async (event) => {
       return reply(500, { error: 'We could not start your payment. Please try again.' });
     }
 
-    return reply(200, { clientSecret: paymentIntent.client_secret, orderId: order.id, amount, items });
+    return reply(200, { clientSecret: paymentIntent.client_secret, orderId: order.id, amount: charged, items });
   } catch (error) {
     console.error('car-decal-checkout failed', error);
     return reply(500, { error: 'We could not start your payment. Please try again.' });

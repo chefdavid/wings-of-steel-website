@@ -276,7 +276,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
     message: '',
     isRecurring: false,
   });
-  // Pre-ticked; the donor can untick it. General donations only.
+  // Pre-ticked; the donor can untick it.
   const [coverFee, setCoverFee] = useState(true);
   const [playerSearch, setPlayerSearch] = useState(honoree?.name ?? '');
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
@@ -368,7 +368,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             isAnonymous: donorInfo.isAnonymous,
             message: donorInfo.message || undefined,
           },
-          coverFee: isGeneralDonation && coverFee,
+          coverFee,
           donationType: donorInfo.isRecurring ? 'recurring' : 'one-time',
           isRecurring: donorInfo.isRecurring,
           campaignId: activeGoal?.goal_id || null,
@@ -410,7 +410,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
 
   const currentAmount = isCustom && customAmount ? parseFloat(customAmount) : amount;
   const displayAmount = currentAmount > 0 ? currentAmount : amount;
-  const feeApplies = isGeneralDonation && coverFee;
+  const feeApplies = coverFee;
   const chargeAmount = feeApplies ? totalCoveringFee(displayAmount) : displayAmount;
   const feeAmount = chargeAmount - displayAmount;
 
@@ -768,7 +768,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
             </div>
           )}
 
-          {isGeneralDonation && (
+          {(
             <div className="flex items-start gap-2">
               <input
                 type="checkbox"

@@ -104,15 +104,12 @@ export const handler = async (event, context) => {
     }
 
     // The browser sends only the gift and a yes/no. The fee is worked out here,
-    // never taken from the browser, and only for plain donations (not events).
-    const isGeneralDonation = !eventTag || eventTag === 'general-donation';
+    // never taken from the browser. Every checkout that uses this function offers it.
     const giftCents = Math.round(amount * 100);
-    const feeCovered = coverFee === true && isGeneralDonation;
+    const feeCovered = coverFee === true;
     const chargeCents = feeCovered ? totalCentsCoveringFee(giftCents) : giftCents;
     const chargeAmount = chargeCents / 100; // what the donor pays; stored in donations.amount
-    const feeMetadata = isGeneralDonation
-      ? { gift_amount: (giftCents / 100).toFixed(2), fee_covered: feeCovered ? ((chargeCents - giftCents) / 100).toFixed(2) : '0' }
-      : {};
+    const feeMetadata = { gift_amount: (giftCents / 100).toFixed(2), fee_covered: feeCovered ? ((chargeCents - giftCents) / 100).toFixed(2) : '0' };
 
     console.log(`Creating ${donationType} donation for: ${donorInfo.name}, amount: $${amount}`);
 

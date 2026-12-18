@@ -17,13 +17,14 @@ import DonationGoalManagement from './DonationGoalManagement';
 import TopgolfAdmin from './TopgolfAdmin';
 import AlumniGameAdmin from './AlumniGameAdmin';
 import CarDecalAdmin from './CarDecalAdmin';
+import HaveMyBackAdmin from './HaveMyBackAdmin';
 import RegistrationManagement from './RegistrationManagement';
 import PressStoriesManagement from './PressStoriesManagement';
 import StoreOrdersAdmin from './StoreOrdersAdmin';
 import SponsorsAdmin from './SponsorsAdmin';
 import AdminHome from './AdminHome';
 
-type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'sponsors' | 'registrations';
+type AdminSection = 'home' | 'players' | 'coaches' | 'site-sections' | 'schedule' | 'game-highlights' | 'press-stories' | 'practice' | 'opponents' | 'golf-outing' | 'topgolf' | 'alumni-game' | 'car-decals' | 'have-my-back' | 'event-visibility' | 'donations' | 'donation-goals' | 'store-orders' | 'sponsors' | 'registrations';
 
 interface AdminDashboardProps {
   onLogout: () => void;
@@ -61,6 +62,7 @@ const menuGroups: MenuGroup[] = [
     icon: FaCalendarAlt,
     items: [
       { id: 'car-decals', label: 'Car Decals', icon: FaCar },
+      { id: 'have-my-back', label: 'Have My Back for Nationals', icon: FaHeart },
       { id: 'alumni-game', label: 'Alumni Game Sign-Ups', icon: FaHockeyPuck },
       { id: 'golf-outing', label: 'Golf Outing', icon: FaGolfBall },
       { id: 'topgolf', label: 'Topgolf', icon: FaGolfBall },
@@ -114,6 +116,8 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
         return <TopgolfAdmin />;
       case 'car-decals':
         return <CarDecalAdmin />;
+      case 'have-my-back':
+        return <HaveMyBackAdmin />;
       case 'alumni-game':
         return <AlumniGameAdmin />;
       case 'event-visibility':

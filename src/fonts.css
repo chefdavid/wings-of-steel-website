@@ -24,20 +24,13 @@
   src: url('/fonts/oswald-700.woff2') format('woff2');
 }
 
+/* inter-400.woff2 is a variable font (weights 100 to 900), so one file serves 400 and 500. */
 @font-face {
   font-family: 'Inter';
   font-style: normal;
-  font-weight: 400;
+  font-weight: 400 500;
   font-display: swap;
   src: url('/fonts/inter-400.woff2') format('woff2');
-}
-
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 500;
-  font-display: swap;
-  src: url('/fonts/inter-500.woff2') format('woff2');
 }
 
 /* Player trading cards only (Team roster). `swap` so the card never renders blank. */

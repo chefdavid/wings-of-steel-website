@@ -51,6 +51,7 @@ const source = (r: Row): string => {
   if (tag === 'golf-outing') return 'Golf outing';
   if (tag === 'hockey-for-a-cause') return 'Hockey for a Cause';
   if (tag.startsWith('car-decals')) return 'Car decals';
+  if (tag.startsWith('have-my-back')) return 'Have My Back for Nationals';
   return tag.replace(/-/g, ' ');
 };
 

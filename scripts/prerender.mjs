@@ -177,6 +177,30 @@ const ROUTES = [
     `,
   },
   {
+    path: '/have-my-back',
+    title: 'Have My Back for Nationals | Wings of Steel Sled Hockey',
+    description: "Back a Wings of Steel sled hockey player and help send the team to nationals in San Jose. Your name is printed on the back of that player's shirt. $25 individual, $50 family, $100 business, $500 for every player and coach.",
+    h1: 'Have My Back for Nationals: San Jose 2027',
+    // Shown when the link is shared on Facebook or in a text. Facts are in
+    // src/data/haveMyBack.ts.
+    ogImage: 'https://wingsofsteel.org/images/have-my-back-nationals-share.jpg',
+    content: `
+      <p>This is our 25th season helping children with disabilities get on the ice. We won 1st place the last 3 years. We need your help to get to 4.</p>
+      <p>Choose the Wings of Steel player you want to support. Your name is printed on the back
+      of that player's Have My Back T-shirt, alongside their other supporters.</p>
+      <h2>Supporter Levels</h2>
+      <p><strong>$25 Individual Supporter:</strong> one individual name printed on a player's shirt.<br>
+      <strong>$50 Family Supporter:</strong> one family name printed on a player's shirt.<br>
+      <strong>$100 Business Supporter:</strong> company or business name printed on a player's shirt.<br>
+      <strong>$500 All Players Sponsor:</strong> your name or business name printed on every player's and coach's shirt.</p>
+      <p>The three-time national champions play at the USA Hockey Sled Nationals, April 29 to May 2, 2027,
+      at Tech CU Arena in San Jose, California. Have My Back helps pay for the trip, on top of ice time
+      and sleds. <strong>No child pays to play.</strong></p>
+      <p><a href="/events">All events</a> | <a href="/donate">Make a donation</a> |
+      <a href="/">Back to home</a></p>
+    `,
+  },
+  {
     path: '/car-decals',
     title: 'Car Decals Fundraiser | Wings of Steel Sled Hockey',
     description: 'Wings of Steel car decals, $12 each. A sled hockey player, the jersey number you choose and "Sled Hockey", about 4 x 5 inches. Every decal supports our athletes.',

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { Calendar, MapPin, ArrowRight } from 'lucide-react'
-import { FaCar, FaGolfBall, FaHockeyPuck } from 'react-icons/fa'
+import { FaCar, FaGolfBall, FaHeart, FaHockeyPuck } from 'react-icons/fa'
 import { Link } from 'react-router-dom'
 import { useEventVisibility } from '../hooks/useEventVisibility'
 
@@ -18,6 +18,19 @@ interface EventCard {
 }
 
 const allEvents: EventCard[] = [
+  {
+    key: 'have-my-back',
+    name: 'Have My Back for Nationals',
+    tagline: 'Sponsor a player. Send the team to San Jose.',
+    date: 'Open now',
+    location: 'Online, $25 / $50 / $100 / $500',
+    description:
+      "This is our 25th season helping children with disabilities get on the ice. We won 1st place the last 3 years and we need your help to get to 4. Choose the player you want to support and your name, family name or business name is printed on the back of that player's shirt. $500 puts it on every player's and coach's shirt.",
+    href: '/have-my-back',
+    icon: <FaHeart className="text-3xl" />,
+    color: 'from-yellow-400 to-yellow-600',
+    image: '/images/have-my-back-nationals-flyer.webp',
+  },
   {
     key: 'car-decals',
     name: 'Car Decals Fundraiser',
