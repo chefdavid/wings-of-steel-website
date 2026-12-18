@@ -73,7 +73,13 @@ export default async (request: Request, context: { next: () => Promise<Response>
     const title = `${fullName}${numbered ? ` #${player.jersey_number}` : ''} | Wings of Steel Sled Hockey`;
     const description = playerShareText(player);
     const pageUrl = `${SITE}${playerPath(player)}`;
-    const image = /^https:\/\//.test(player.image_url || '') ? player.image_url! : null;
+    // A 1200x630 picture with the whole photo inside it (player-share-image), so
+    // nothing gets cropped. The photo's file name is in the address so that a new
+    // photo reads as a new picture to apps that cache by URL.
+    const photo = /^https:\/\//.test(player.image_url || '') ? player.image_url! : null;
+    const image = photo
+      ? `${SITE}/.netlify/functions/player-share-image?id=${player.id}&v=${encodeURIComponent(photo.split('/').pop()!)}`
+      : null;
 
     original = await response.text();
     let html = original;
@@ -89,8 +95,8 @@ export default async (request: Request, context: { next: () => Promise<Response>
     if (image) {
       html = setMeta(html, 'property', 'og:image', image);
       html = setMeta(html, 'property', 'twitter:image', image);
-      // A headshot is square: the small card suits it better than a crop.
-      html = setMeta(html, 'property', 'twitter:card', 'summary');
+      html = setMeta(html, 'property', 'og:image:width', '1200');
+      html = setMeta(html, 'property', 'og:image:height', '630');
     }
     html = html.replace(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${pageUrl}" />`);
 
