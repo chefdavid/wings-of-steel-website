@@ -11,6 +11,7 @@ import PlayerCardFront from '../components/PlayerCardFront'
 import CoachCardFront from '../components/CoachCardFront'
 import UsaHockeyLogo from '../components/UsaHockeyLogo'
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack'
+import { useSupporters, supporterAsk } from '../hooks/useSupporters'
 import { useDonationGoals } from '../hooks/useDonationGoals'
 import { useEventVisibility } from '../hooks/useEventVisibility'
 import {
@@ -250,7 +251,9 @@ const HaveMyBack = () => {
   const [players, setPlayers] = useState<PlayerWithTeams[]>([])
   const [playersLoading, setPlayersLoading] = useState(true)
   const [coaches, setCoaches] = useState<CoachWithTeams[]>([])
-  const { forPlayer, forCoach } = useHaveMyBackSupporters()
+  const { forPlayer } = useHaveMyBackSupporters()
+  // The same heart counts the roster cards on the home page show.
+  const hearts = useSupporters()
 
   // Who the name goes on: 'p:<player id>', 'c:<coach id>' and/or ANY_PLAYER.
   const [picks, setPicks] = useState<string[]>([])
@@ -687,7 +690,7 @@ const HaveMyBack = () => {
                             caption={firstNameOf(p)}
                             onToggle={() => togglePick(`p:${p.id}`)}
                           >
-                            <PlayerCardFront player={p} supporters={forPlayer(p.id).length} />
+                            <PlayerCardFront player={p} supporters={hearts.players[p.id]?.count} />
                           </PickCard>
                         ))}
                       </div>
@@ -703,7 +706,7 @@ const HaveMyBack = () => {
                                 caption={`Coach ${c.first_name || c.name}`}
                                 onToggle={() => togglePick(`c:${c.id}`)}
                               >
-                                <CoachCardFront coach={c} supporters={forCoach(c.id).length} />
+                                <CoachCardFront coach={c} supporters={hearts.coaches[c.id]?.count} />
                               </PickCard>
                             ))}
                           </div>
@@ -861,6 +864,13 @@ const HaveMyBack = () => {
                         : 'A preview. The printed layout may differ.'}
                     </p>
                   </div>
+                  {player && !!hearts.players[player.id]?.count && (
+                    <p className="text-sm text-gray-800">
+                      <span aria-hidden="true" className="text-red-700">♥ </span>
+                      {supporterAsk(firstNameOf(player), hearts.players[player.id]).lead}{' '}
+                      {supporterAsk(firstNameOf(player), hearts.players[player.id]).thanks}
+                    </p>
+                  )}
 
                   <label className="flex items-start gap-3 text-sm text-gray-800">
                     <input

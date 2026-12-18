@@ -4,6 +4,8 @@ import { FaArrowLeft, FaFacebook, FaHeart, FaLink, FaShareAlt, FaSms } from 'rea
 import PlayerStatsSection from '../components/PlayerStatsSection';
 import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
+import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
+import { HMB_EVENT_KEY, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { useDonationModal } from '../contexts/DonationModalContext';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
@@ -136,6 +138,8 @@ export default function PlayerPage() {
 
   const player = loading ? null : findPlayerBySlug(players, slug);
   usePlayerMeta(player);
+  const hmbOn = currentTeam === 'youth' && !decalsLoading && isEventVisible(HMB_EVENT_KEY);
+  const { forPlayer } = useHaveMyBackSupporters(hmbOn);
 
   if (loading) {
     return (
@@ -167,6 +171,8 @@ export default function PlayerPage() {
   const fullName = `${player.first_name} ${player.last_name}`.trim();
   const ask = supporterAsk(player.first_name, supporters.players[player.id]);
   const bio = player.bio?.trim();
+  const hmbOpen = hmbOn && !hmbIsClosed();
+  const backers = hmbOn ? forPlayer(player.id) : [];
   const facts: Array<[string, string]> = [];
   if (player.age) facts.push(['Age', String(player.age)]);
   if (player.position) facts.push(['Position', player.position]);
@@ -211,18 +217,55 @@ export default function PlayerPage() {
           </div>
 
           <div className="mt-8">
-            <button
-              type="button"
-              onClick={() => openDonation(undefined, undefined, { name: fullName, team: currentTeam })}
-              className="inline-flex w-full items-center justify-center gap-3 rounded-full bg-yellow-400 px-8 py-4 text-xl font-bold text-black shadow-lg transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-white sm:w-auto"
-            >
-              <FaHeart aria-hidden="true" />
-              Donate in honor of {player.first_name}
-            </button>
+            {hmbOpen ? (
+              <a
+                href={hmbPlayerLink(player.id)}
+                className="inline-flex w-full items-center justify-center gap-3 rounded-full bg-yellow-400 px-8 py-4 text-xl font-bold text-black shadow-lg transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-white sm:w-auto"
+              >
+                <FaHeart aria-hidden="true" />
+                Have {player.first_name}'s back to get to San Jose
+              </a>
+            ) : (
+              <button
+                type="button"
+                onClick={() => openDonation(undefined, undefined, { name: fullName, team: currentTeam })}
+                className="inline-flex w-full items-center justify-center gap-3 rounded-full bg-yellow-400 px-8 py-4 text-xl font-bold text-black shadow-lg transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-white sm:w-auto"
+              >
+                <FaHeart aria-hidden="true" />
+                Donate in honor of {player.first_name}
+              </button>
+            )}
             <p className="mt-4 text-lg font-semibold leading-snug text-white">
               {ask.lead} {ask.ask && <span className="text-yellow-300">{ask.ask}</span>}
             </p>
             {ask.thanks && <p className="mt-1 text-sm text-ice-blue">{ask.thanks}</p>}
+            {(hmbOpen || backers.length > 0) && (
+              <div className="mt-5 rounded-lg bg-[#14267F] p-5 text-white">
+                <h2 className="font-sport text-2xl tracking-wide">
+                  {backers.length > 0 ? `Has ${player.first_name}'s back` : `Have ${player.first_name}'s back`}
+                </h2>
+                {backers.length > 0 ? (
+                  <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-white/90">
+                    {backers.map((b) => (
+                      <li key={b.id}>{b.shirt_name}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1 text-sm text-white/85">
+                    Be the first name on the back of {player.first_name}'s Have My Back shirt.
+                  </p>
+                )}
+                {hmbOpen && (
+                  <a
+                    href={hmbPlayerLink(player.id)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-dark-steel hover:bg-yellow-300"
+                  >
+                    <FaHeart aria-hidden="true" />
+                    Add your name from $25
+                  </a>
+                )}
+              </div>
+            )}
             {decalsOpen && (
               <a
                 href={decalLinkFor(fullName, player.jersey_number)}

@@ -25,13 +25,27 @@ function groupByTier(sponsors: Sponsor[]) {
     if (list.length) groups.push({ title: `${tier} sponsors`, sponsors: list });
   }
   const other = sponsors.filter((s) => !s.tier || !SPONSOR_TIER_ORDER.includes(s.tier as never));
-  if (other.length) groups.push({ title: groups.length ? 'Sponsors' : 'Our sponsors', sponsors: other });
+  if (other.length) groups.push({ title: 'Corporate sponsors', sponsors: other });
   return groups;
 }
 
 const Sponsors = () => {
   const { sponsors } = useVisibleSponsors();
   const groups = groupByTier(sponsors);
+  const [people, setPeople] = useState<string[]>([]);
+
+  useEffect(() => {
+    let live = true;
+    fetch('/.netlify/functions/individual-supporters')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (live && Array.isArray(data?.names)) setPeople(data.names);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, []);
 
   const [form, setForm] = useState(emptyForm);
   const [status, setStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
@@ -155,6 +169,20 @@ const Sponsors = () => {
                 </div>
               ))}
             </div>
+          </div>
+        </section>
+      )}
+
+      {/* People who gave as themselves. Short names, no amounts. */}
+      {people.length > 0 && (
+        <section className="px-4 py-12" aria-labelledby="individual-supporters">
+          <div className="max-w-4xl mx-auto text-center">
+            <h2 id="individual-supporters" className="text-2xl font-sport mb-5">Individual supporters</h2>
+            <ul className="flex flex-wrap justify-center gap-x-6 gap-y-2 text-lg text-ice-blue">
+              {people.map((name, i) => (
+                <li key={`${name}-${i}`}>{name}</li>
+              ))}
+            </ul>
           </div>
         </section>
       )}

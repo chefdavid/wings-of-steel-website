@@ -201,7 +201,7 @@ const Team = () => {
                 {hmbOpen && (
                   <Link
                     to={hmbPlayerLink(player.id)}
-                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     <FaHeart aria-hidden="true" className="flex-shrink-0" />
                     <span>
@@ -290,7 +290,7 @@ const Team = () => {
                 {hmbOpen && coach.id && (
                   <Link
                     to={hmbCoachLink(coach.id)}
-                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase tracking-wide text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:text-base"
+                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     <FaHeart aria-hidden="true" className="flex-shrink-0" />
                     <span>Have Coach {coach.first_name}'s back</span>
@@ -351,29 +351,30 @@ const Team = () => {
               />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
-              {hmbOpen && (
+              {hmbOpen ? (
                 <Link
                   to={hmbPlayerLink(zoomedPlayer.id)}
                   onClick={(e) => e.stopPropagation()}
                   className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
                 >
                   <FaHeart aria-hidden="true" />
-                  Have {zoomedPlayer.first_name}'s back
+                  Have {zoomedPlayer.first_name}'s back to get to San Jose
                 </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const honoree = { name: `${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim(), team: currentTeam };
+                    setZoomedPlayer(null);
+                    openDonation(undefined, undefined, honoree);
+                  }}
+                >
+                  <FaHeart aria-hidden="true" />
+                  {supporterAsk(zoomedPlayer.first_name, supporters.players[zoomedPlayer.id]).short}
+                </button>
               )}
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const honoree = { name: `${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim(), team: currentTeam };
-                  setZoomedPlayer(null);
-                  openDonation(undefined, undefined, honoree);
-                }}
-              >
-                <FaHeart aria-hidden="true" />
-                {supporterAsk(zoomedPlayer.first_name, supporters.players[zoomedPlayer.id]).short}
-              </button>
               <button
                 type="button"
                 className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
@@ -420,19 +421,30 @@ const Team = () => {
               <CoachCardBack coach={zoomedCoach} supporters={zoomedCoach.id ? supporters.coaches[zoomedCoach.id]?.count : 0} />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
-              <button
-                type="button"
-                className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  const honoree = { name: `Coach ${zoomedCoach.first_name} ${zoomedCoach.last_name}`.trim(), team: currentTeam };
-                  setZoomedCoach(null);
-                  openDonation(undefined, undefined, honoree);
-                }}
-              >
-                <FaHeart aria-hidden="true" />
-                {supporterAsk(zoomedCoach.first_name, zoomedCoach.id ? supporters.coaches[zoomedCoach.id] : undefined).short}
-              </button>
+              {hmbOpen && zoomedCoach.id ? (
+                <Link
+                  to={hmbCoachLink(zoomedCoach.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                >
+                  <FaHeart aria-hidden="true" />
+                  Have Coach {zoomedCoach.first_name}'s back to get to San Jose
+                </Link>
+              ) : (
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    const honoree = { name: `Coach ${zoomedCoach.first_name} ${zoomedCoach.last_name}`.trim(), team: currentTeam };
+                    setZoomedCoach(null);
+                    openDonation(undefined, undefined, honoree);
+                  }}
+                >
+                  <FaHeart aria-hidden="true" />
+                  {supporterAsk(zoomedCoach.first_name, zoomedCoach.id ? supporters.coaches[zoomedCoach.id] : undefined).short}
+                </button>
+              )}
               <button
                 type="button"
                 className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-ink"
@@ -510,18 +522,28 @@ const Team = () => {
                           ))}
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const honoree = { name: `${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), team: currentTeam };
-                          setSelectedPlayer(null);
-                          openDonation(undefined, undefined, honoree);
-                        }}
-                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        <FaHeart aria-hidden="true" />
-                        Donate in honor of {selectedPlayer.first_name}
-                      </button>
+                      {hmbOpen ? (
+                        <Link
+                          to={hmbPlayerLink(selectedPlayer.id)}
+                          className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          <FaHeart aria-hidden="true" />
+                          Have {selectedPlayer.first_name}'s back to get to San Jose
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const honoree = { name: `${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), team: currentTeam };
+                            setSelectedPlayer(null);
+                            openDonation(undefined, undefined, honoree);
+                          }}
+                          className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          <FaHeart aria-hidden="true" />
+                          Donate in honor of {selectedPlayer.first_name}
+                        </button>
+                      )}
                       {decalsOpen && (
                         <a
                           href={decalLinkFor(`${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim(), selectedPlayer.jersey_number)}
@@ -666,18 +688,28 @@ const Team = () => {
                           {selectedCoach.role}
                         </span>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const honoree = { name: `Coach ${selectedCoach.first_name} ${selectedCoach.last_name}`.trim(), team: currentTeam };
-                          setSelectedCoach(null);
-                          openDonation(undefined, undefined, honoree);
-                        }}
-                        className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-                      >
-                        <FaHeart aria-hidden="true" />
-                        Donate in honor of {selectedCoach.first_name}
-                      </button>
+                      {hmbOpen && selectedCoach.id ? (
+                        <Link
+                          to={hmbCoachLink(selectedCoach.id)}
+                          className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          <FaHeart aria-hidden="true" />
+                          Have Coach {selectedCoach.first_name}'s back to get to San Jose
+                        </Link>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const honoree = { name: `Coach ${selectedCoach.first_name} ${selectedCoach.last_name}`.trim(), team: currentTeam };
+                            setSelectedCoach(null);
+                            openDonation(undefined, undefined, honoree);
+                          }}
+                          className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                        >
+                          <FaHeart aria-hidden="true" />
+                          Donate in honor of {selectedCoach.first_name}
+                        </button>
+                      )}
                       {(() => {
                         const ask = supporterAsk(`Coach ${selectedCoach.first_name}`, selectedCoach.id ? supporters.coaches[selectedCoach.id] : undefined);
                         return (
