@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext } from 'react';
+import { useState, useEffect, useContext, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { Elements, PaymentElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { stripeService } from '../services/stripe';
@@ -263,6 +263,17 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   const [error, setError] = useState('');
   const [step, setStep] = useState<'info' | 'payment'>('info');
   const [clientSecret, setClientSecret] = useState<string | null>(null);
+
+  // The payment step is much shorter than the details step, so on a phone the
+  // page stays scrolled below it and the card form is off the top of the
+  // screen. Bring the form back into view whenever the step changes.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    rootRef.current?.scrollIntoView({ block: 'start' });
+  }, [step]);
   // The open one-time payment from the first Continue, sent back on the next
   // one so the server updates it instead of creating a second.
   const [openPayment, setOpenPayment] = useState<{ donationId: string; paymentIntentId: string } | null>(null);
@@ -472,7 +483,7 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
   }
 
   return (
-    <div className="space-y-6">
+    <div ref={rootRef} className="scroll-mt-24 space-y-6">
       {/* Progress Bar */}
       {!embedded && <DonationProgressBar mode="full" />}
 
