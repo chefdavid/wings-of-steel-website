@@ -1,5 +1,6 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useVisibleSponsors } from '../hooks/useSponsors';
+import { useIndividualSupporters } from '../hooks/useIndividualSupporters';
 import SponsorLogo from './SponsorLogo';
 
 // "Thank you to our sponsors" band, shown once, at the top of the footer, so
@@ -8,7 +9,11 @@ import SponsorLogo from './SponsorLogo';
 // The footer keeps its own "Sponsors" link either way.
 const SponsorStrip = () => {
   const { sponsors } = useVisibleSponsors();
-  if (sponsors.length === 0) return null;
+  const people = useIndividualSupporters();
+  // /sponsors has its own list of individuals, so do not repeat it below.
+  const { pathname } = useLocation();
+  const showPeople = people.length > 0 && !pathname.startsWith('/sponsors');
+  if (sponsors.length === 0 && !showPeople) return null;
 
   return (
     <section aria-labelledby="sponsor-strip-heading" className="mb-8 pb-8 border-b border-steel-gray">
@@ -22,6 +27,16 @@ const SponsorStrip = () => {
           </li>
         ))}
       </ul>
+      {showPeople && (
+        <div className="mt-6 text-center">
+          <h3 className="font-sport text-lg text-yellow-400 tracking-wide mb-2">Individual supporters</h3>
+          <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-ice-blue">
+            {people.map((name, i) => (
+              <li key={`${name}-${i}`}>{name}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <p className="mt-5 text-center">
         <Link
           to="/sponsors"
