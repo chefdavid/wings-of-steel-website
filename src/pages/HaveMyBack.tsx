@@ -37,6 +37,7 @@ import {
   HMB_EVENT_TAG,
   HMB_EXTRA_GIFT_PRESETS,
   HMB_PATH,
+  HMB_HEADLINE,
   HMB_SHIRT_NAME_MAX,
   HMB_TIERS,
   hmbIsClosed,
@@ -503,9 +504,10 @@ const HaveMyBack = () => {
               Have My <span className="text-yellow-400">Back</span>
               {nationalsOn && <span className="mt-1 block text-4xl text-white md:text-5xl">for Nationals</span>}
             </h1>
+            <p className="mb-2 text-2xl font-bold text-white">{HMB_HEADLINE}</p>
             <p className="mb-6 text-lg text-gray-200">
-              Choose the players and coaches you want to support. Your name is printed on the back of each one's Have
-              My Back T-shirt, alongside their other supporters.
+              ${HMB_TIERS[0].amount} puts your name on the back of their Have My Back Nationals T-shirt, alongside
+              their other supporters. Choose as many players and coaches as you like.
             </p>
 
             <ul className="mb-6 grid grid-cols-2 gap-3">
@@ -590,7 +592,7 @@ const HaveMyBack = () => {
                 className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-8 py-4 font-sport text-xl tracking-wider text-dark-steel transition-colors hover:bg-yellow-300"
               >
                 <Heart size={20} aria-hidden="true" />
-                Sponsor a player
+                Have their back
               </a>
             )}
           </motion.div>

@@ -18,7 +18,7 @@ import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
 import { isDevPreview } from '../utils/devPreview';
-import { HMB_EVENT_KEY, hmbCoachLink, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
+import { HMB_EVENT_KEY, HMB_TIERS, hmbCoachLink, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
 
@@ -199,15 +199,16 @@ const Team = () => {
                 {/* A sibling of the card, not a child: the card is one big
                     button and a link cannot sit inside a button. */}
                 {hmbOpen && (
+                  <>
                   <Link
                     to={hmbPlayerLink(player.id)}
-                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    className="mt-2 flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg bg-yellow-400 px-1.5 py-1.5 text-center leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
-                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
-                    <span>
-                      Have {player.first_name}'s back
-                    </span>
+                    <span className="text-[13px] font-extrabold uppercase">Have {player.first_name}'s back</span>
+                    <span className="text-[11px] font-semibold">to get me to Nationals</span>
                   </Link>
+                  <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
+                  </>
                 )}
               </motion.div>
             ))}
@@ -288,13 +289,16 @@ const Team = () => {
                   </div>
                 </div>
                 {hmbOpen && coach.id && (
+                  <>
                   <Link
                     to={hmbCoachLink(coach.id)}
-                    className="mt-2 flex items-center justify-center gap-1.5 rounded-full bg-yellow-400 px-2 py-2 text-sm font-extrabold uppercase leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+                    className="mt-2 flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg bg-yellow-400 px-1.5 py-1.5 text-center leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
-                    <FaHeart aria-hidden="true" className="flex-shrink-0" />
-                    <span>Have Coach {coach.first_name}'s back</span>
+                    <span className="text-[13px] font-extrabold uppercase">Have Coach {coach.first_name}'s back</span>
+                    <span className="text-[11px] font-semibold">to get me to Nationals</span>
                   </Link>
+                  <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
+                  </>
                 )}
                 </motion.div>
               ))}
@@ -351,6 +355,9 @@ const Team = () => {
               />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
+              {hmbOpen && (
+                <p className="w-full text-center text-sm font-semibold text-white">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
+              )}
               {hmbOpen ? (
                 <Link
                   to={hmbPlayerLink(zoomedPlayer.id)}
@@ -358,7 +365,7 @@ const Team = () => {
                   className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
                 >
                   <FaHeart aria-hidden="true" />
-                  Have {zoomedPlayer.first_name}'s back to get to San Jose
+                  Have {zoomedPlayer.first_name}'s back to get me to Nationals
                 </Link>
               ) : (
                 <button
@@ -421,6 +428,9 @@ const Team = () => {
               <CoachCardBack coach={zoomedCoach} supporters={zoomedCoach.id ? supporters.coaches[zoomedCoach.id]?.count : 0} />
             </motion.div>
             <div className="flex flex-wrap justify-center gap-3">
+              {hmbOpen && zoomedCoach.id && (
+                <p className="w-full text-center text-sm font-semibold text-white">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
+              )}
               {hmbOpen && zoomedCoach.id ? (
                 <Link
                   to={hmbCoachLink(zoomedCoach.id)}
@@ -428,7 +438,7 @@ const Team = () => {
                   className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
                 >
                   <FaHeart aria-hidden="true" />
-                  Have Coach {zoomedCoach.first_name}'s back to get to San Jose
+                  Have Coach {zoomedCoach.first_name}'s back to get me to Nationals
                 </Link>
               ) : (
                 <button
@@ -522,13 +532,16 @@ const Team = () => {
                           ))}
                         </div>
                       )}
+                      {hmbOpen && (
+                        <p className="mt-4 text-sm font-semibold">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
+                      )}
                       {hmbOpen ? (
                         <Link
                           to={hmbPlayerLink(selectedPlayer.id)}
                           className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         >
                           <FaHeart aria-hidden="true" />
-                          Have {selectedPlayer.first_name}'s back to get to San Jose
+                          Have {selectedPlayer.first_name}'s back to get me to Nationals
                         </Link>
                       ) : (
                         <button
@@ -688,13 +701,16 @@ const Team = () => {
                           {selectedCoach.role}
                         </span>
                       </div>
+                      {hmbOpen && selectedCoach.id && (
+                        <p className="mt-4 text-sm font-semibold">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
+                      )}
                       {hmbOpen && selectedCoach.id ? (
                         <Link
                           to={hmbCoachLink(selectedCoach.id)}
                           className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         >
                           <FaHeart aria-hidden="true" />
-                          Have Coach {selectedCoach.first_name}'s back to get to San Jose
+                          Have Coach {selectedCoach.first_name}'s back to get me to Nationals
                         </Link>
                       ) : (
                         <button
