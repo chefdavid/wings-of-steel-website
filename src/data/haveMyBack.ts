@@ -13,6 +13,8 @@ export const HMB_EVENT_KEY = 'have-my-back'
 /** Tag on every donations row and Stripe payment for this promotion. */
 export const HMB_EVENT_TAG = 'have-my-back-2026-27'
 export const HMB_PATH = '/have-my-back'
+/** The campaign in one line, shown with the buttons on cards and pages. */
+export const HMB_HEADLINE = 'Pick a player or coach. Your name goes on their shirt.'
 
 export type SupporterTier = 'individual' | 'family' | 'business' | 'all'
 
