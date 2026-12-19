@@ -1012,7 +1012,7 @@ const HaveMyBack = () => {
               )}
 
               <p className="mt-6 text-center text-xs text-gray-600">
-                Wings of Steel is a 501(c)(3) nonprofit. You will get an emailed receipt for your records.
+                Wings of Steel is a 501(c)(3) nonprofit. A receipt will be emailed to you for your records.
               </p>
             </>
           )}
