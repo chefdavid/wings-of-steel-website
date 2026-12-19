@@ -78,7 +78,7 @@ const NationalsBanner = () => {
         aria-label="Have My Back T-shirt campaign for nationals"
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-5 flex flex-col md:flex-row items-center justify-center gap-4 md:gap-10 text-center md:text-left">
-          <Link to={`${HMB_PATH}#back-a-player`} aria-label="Have their back" className="flex-shrink-0">
+          <Link to={`${HMB_PATH}#back-a-player`} aria-label="Have my back" className="flex-shrink-0">
             <ShirtBack className="w-40 sm:w-52 h-auto drop-shadow-xl" />
           </Link>
           <div>
@@ -87,12 +87,12 @@ const NationalsBanner = () => {
 
             </div>
             <h2 className="text-white font-sport text-4xl sm:text-5xl leading-none mt-2">
-              Pick a player or coach.
+              Sponsor a player or coach.
               <br />
               <span className="text-yellow-400">Your name goes on their shirt.</span>
             </h2>
             <p className="text-white text-base sm:text-lg mt-2">
-              ${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt, and helps get them to San Jose.
+              ${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt and helps get them to San Jose.
             </p>
             <div className="flex flex-wrap justify-center md:justify-start items-center gap-3 mt-3">
               <Link
@@ -100,7 +100,7 @@ const NationalsBanner = () => {
                 className="inline-flex items-center gap-2 bg-yellow-400 hover:bg-yellow-300 text-dark-steel font-bold text-base sm:text-lg px-6 py-3 rounded-md transition-colors"
               >
                 <FaHeart aria-hidden="true" />
-                Have their back
+                Have my back
               </Link>
               <Link
                 to="/donate"
@@ -115,8 +115,12 @@ const NationalsBanner = () => {
                 Sled Nationals
               </a>{' '}
               · {NATIONALS_DATES} · {NATIONALS_PLACE}
-              {campaign && <> · Goal: {formatDollars(campaign.target_amount)}</>}
-              <br />
+              {campaign && (
+                <span className="block text-yellow-400 font-bold text-base sm:text-lg my-1">
+                  Goal: {formatDollars(campaign.target_amount)}
+                </span>
+              )}
+              {!campaign && <br />}
               {SEASON_LINE}.
             </p>
           </div>

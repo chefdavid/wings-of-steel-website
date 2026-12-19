@@ -13,8 +13,13 @@ export const HMB_EVENT_KEY = 'have-my-back'
 /** Tag on every donations row and Stripe payment for this promotion. */
 export const HMB_EVENT_TAG = 'have-my-back-2026-27'
 export const HMB_PATH = '/have-my-back'
+// The player records do not hold this, so it comes from the team (2026-12-19).
+// Add a new girl's first name here when the roster changes.
+const HMB_GIRLS = ['Leina', 'Mikayla', 'Laurel', 'Autumn']
+export const hmbHimHer = (firstName: string) => (HMB_GIRLS.includes(firstName.trim()) ? 'her' : 'him')
+
 /** The campaign in one line, shown with the buttons on cards and pages. */
-export const HMB_HEADLINE = 'Pick a player or coach. Your name goes on their shirt.'
+export const HMB_HEADLINE = 'Sponsor a player or coach. Your name goes on their shirt.'
 
 export type SupporterTier = 'individual' | 'family' | 'business' | 'all'
 
