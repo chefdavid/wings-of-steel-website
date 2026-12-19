@@ -592,7 +592,7 @@ const HaveMyBack = () => {
                 className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-8 py-4 font-sport text-xl tracking-wider text-dark-steel transition-colors hover:bg-yellow-300"
               >
                 <Heart size={20} aria-hidden="true" />
-                Have their back
+                Have my back
               </a>
             )}
           </motion.div>
@@ -678,12 +678,15 @@ const HaveMyBack = () => {
                     Tap one card or as many as you like. Your name goes on each shirt you choose. For $
                     {allTier.amount} your name goes on every player's and coach's shirt.
                   </p>
+                  <p className="mb-4 rounded-lg border-2 border-yellow-500 bg-yellow-50 p-3 text-base font-bold text-gray-900">
+                    Tap your card or cards, then scroll down to continue ↓
+                  </p>
                   {playersLoading ? (
                     <p className="text-gray-600">Loading the roster</p>
                   ) : (
                     <>
                       <h3 className="mb-2 font-sport text-xl tracking-wide text-dark-steel">Players</h3>
-                      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
                         {players.map((p) => (
                           <PickCard
                             key={p.id}
@@ -699,7 +702,7 @@ const HaveMyBack = () => {
                       {coaches.length > 0 && (
                         <>
                           <h3 className="mb-2 mt-6 font-sport text-xl tracking-wide text-dark-steel">Coaches</h3>
-                          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
+                          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4">
                             {coaches.map((c) => (
                               <PickCard
                                 key={c.id}
@@ -757,9 +760,20 @@ const HaveMyBack = () => {
                     </span>
                   </label>
                   )}
+                  {shirts > 0 && (
+                    <div className="sticky bottom-3 z-10 mt-4 flex justify-center">
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById('hmb-level')?.scrollIntoView({ behavior: 'smooth' })}
+                        className="rounded-full bg-yellow-400 px-6 py-3 text-base font-extrabold text-dark-steel shadow-xl ring-2 ring-white hover:bg-yellow-300"
+                      >
+                        {shirts} picked. Continue ↓
+                      </button>
+                    </div>
+                  )}
                 </fieldset>
 
-                <fieldset disabled={locked}>
+                <fieldset id="hmb-level" className="scroll-mt-24" disabled={locked}>
                   <legend className={legendClass}>2. Choose your level</legend>
                   <div className="grid grid-cols-2 gap-3">
                     {HMB_TIERS.map((t) => {

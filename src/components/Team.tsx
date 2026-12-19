@@ -18,7 +18,7 @@ import { usePlayerSeasonTotals } from '../hooks/useStats';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
 import { isDevPreview } from '../utils/devPreview';
-import { HMB_EVENT_KEY, HMB_TIERS, hmbCoachLink, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
+import { HMB_EVENT_KEY, HMB_TIERS, hmbCoachLink, hmbHimHer, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
 
@@ -205,7 +205,7 @@ const Team = () => {
                     className="mt-2 flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg bg-yellow-400 px-1.5 py-1.5 text-center leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     <span className="text-[13px] font-extrabold uppercase">Have {player.first_name}'s back</span>
-                    <span className="text-[11px] font-semibold">to get me to Nationals</span>
+                    <span className="text-[11px] font-semibold">help send {hmbHimHer(player.first_name)} to Nationals</span>
                   </Link>
                   <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
                   </>
@@ -295,7 +295,7 @@ const Team = () => {
                     className="mt-2 flex min-h-[3.25rem] flex-col items-center justify-center rounded-lg bg-yellow-400 px-1.5 py-1.5 text-center leading-tight text-dark-steel shadow transition-colors hover:bg-yellow-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
                   >
                     <span className="text-[13px] font-extrabold uppercase">Have Coach {coach.first_name}'s back</span>
-                    <span className="text-[11px] font-semibold">to get me to Nationals</span>
+                    <span className="text-[11px] font-semibold">help send {hmbHimHer(coach.first_name)} to Nationals</span>
                   </Link>
                   <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
                   </>
@@ -365,7 +365,7 @@ const Team = () => {
                   className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
                 >
                   <FaHeart aria-hidden="true" />
-                  Have {zoomedPlayer.first_name}'s back to get me to Nationals
+                  Have {zoomedPlayer.first_name}'s back and help send {hmbHimHer(zoomedPlayer.first_name)} to Nationals
                 </Link>
               ) : (
                 <button
@@ -438,7 +438,7 @@ const Team = () => {
                   className="inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black"
                 >
                   <FaHeart aria-hidden="true" />
-                  Have Coach {zoomedCoach.first_name}'s back to get me to Nationals
+                  Have Coach {zoomedCoach.first_name}'s back and help send {hmbHimHer(zoomedCoach.first_name)} to Nationals
                 </Link>
               ) : (
                 <button
@@ -541,7 +541,7 @@ const Team = () => {
                           className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         >
                           <FaHeart aria-hidden="true" />
-                          Have {selectedPlayer.first_name}'s back to get me to Nationals
+                          Have {selectedPlayer.first_name}'s back and help send {hmbHimHer(selectedPlayer.first_name)} to Nationals
                         </Link>
                       ) : (
                         <button
@@ -710,7 +710,7 @@ const Team = () => {
                           className="mt-4 inline-flex items-center gap-2 rounded-full bg-yellow-400 px-5 py-2.5 text-sm font-bold text-black shadow-lg hover:bg-yellow-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
                         >
                           <FaHeart aria-hidden="true" />
-                          Have Coach {selectedCoach.first_name}'s back to get me to Nationals
+                          Have Coach {selectedCoach.first_name}'s back and help send {hmbHimHer(selectedCoach.first_name)} to Nationals
                         </Link>
                       ) : (
                         <button
