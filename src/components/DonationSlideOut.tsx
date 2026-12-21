@@ -26,7 +26,7 @@ const DonationSlideOut = () => {
 
   const percentage = activeGoal.percentage_complete || 0;
   // Under the threshold the bar is hidden everywhere, so no percentage here either.
-  const showProgress = percentage >= MIN_VISIBLE_PERCENT;
+  const showProgress = activeGoal.goal_type === 'campaign' || percentage >= MIN_VISIBLE_PERCENT;
 
   return (
     <>

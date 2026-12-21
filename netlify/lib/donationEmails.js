@@ -517,7 +517,7 @@ async function sendThankYouEmail(donation) {
         </p>
         ` : isHaveMyBack ? `
         <p style="margin-bottom: 20px;">
-          Thank you for having ${backedPlayer ? `<strong>${escapeHtml(backedPlayer)}</strong>'s` : 'our'} back.
+          Thank you for having ${backedPlayer ? `<strong>${escapeHtml(backedPlayer)}</strong>'s` : 'our'} back and helping send the team to San Jose for Nationals.
           ${backedEveryone
             ? `Your name goes on the back of every player's and coach's Have My Back shirt. You are sponsoring the whole team's trip to nationals.`
             : backedPlayer
@@ -664,6 +664,56 @@ async function sendThankYouEmail(donation) {
     console.error('Error sending thank you email:', error);
     throw error;
   }
+}
+
+// A receipt and thank-you for a check or cash order typed into the admin.
+// Email reuses the card thank-you; the text goes through Telnyx and needs
+// TELNYX_API_KEY and TELNYX_PHONE_NUMBER (skipped and reported when not set).
+// Returns { email, sms }, each 'sent', 'skipped' or 'failed', so the admin can
+// tell the person entering the order what actually went out.
+export async function sendHaveMyBackReceipt(donation, { email, sms }) {
+  const result = { email: 'skipped', sms: 'skipped' };
+  if (email && donation.donor_email) {
+    try {
+      await sendThankYouEmail(donation);
+      result.email = 'sent';
+    } catch (error) {
+      console.error('Have My Back receipt email failed:', error);
+      result.email = 'failed';
+    }
+  }
+  if (sms && donation.donor_phone) {
+    const telnyxKey = process.env.TELNYX_API_KEY;
+    const telnyxFrom = process.env.TELNYX_PHONE_NUMBER;
+    const digits = String(donation.donor_phone).replace(/\D/g, '');
+    const to = digits.length === 10 ? `+1${digits}` : digits.length === 11 && digits.startsWith('1') ? `+${digits}` : '';
+    if (!telnyxKey || !telnyxFrom || !to) {
+      console.log('Have My Back receipt text skipped: Telnyx is not set up or the number is not valid');
+    } else {
+      const amount = `$${Number(donation.amount).toFixed(2).replace(/\.00$/, '')}`;
+      const who = donation.supporter_tier === 'all'
+        ? 'every player and coach'
+        : (donation.player_name || 'a player').replace(/; /g, ', ');
+      const text =
+        `Thank you for having ${who}'s back and helping send Wings of Steel to Nationals in San Jose! ` +
+        `We received your ${amount}. "${donation.shirt_name}" goes on the shirt. Receipt for your records: Wings of Steel is a 501(c)(3).`
+          .replace(/[^\x20-\x7E]/g, '')
+          .slice(0, 320);
+      try {
+        const response = await fetch('https://api.telnyx.com/v2/messages', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${telnyxKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ from: telnyxFrom, to, text }),
+        });
+        if (!response.ok) throw new Error(`Telnyx API error: ${response.status} - ${await response.text()}`);
+        result.sms = 'sent';
+      } catch (error) {
+        console.error('Have My Back receipt text failed:', error);
+        result.sms = 'failed';
+      }
+    }
+  }
+  return result;
 }
 
 // A decal order is a purchase, not a gift: it gets its own order confirmation

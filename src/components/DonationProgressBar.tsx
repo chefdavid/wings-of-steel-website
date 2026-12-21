@@ -37,7 +37,11 @@ const DonationProgressBar = ({
     return null;
   }
 
-  if (percentage_complete < MIN_VISIBLE_PERCENT) {
+  // The trip to nationals shows from the first dollar: it is a campaign with a
+  // public goal and a date, so an early bar is the "road" starting, not a sign
+  // that nobody is giving.
+  const isCampaign = activeGoal.goal_type === 'campaign';
+  if (!isCampaign && percentage_complete < MIN_VISIBLE_PERCENT) {
     return null;
   }
 
@@ -53,15 +57,15 @@ const DonationProgressBar = ({
   // or "exceeded" states publicly, and we never disclose the raw target so
   // donors can't compare raised-vs-target and conclude the team is funded.
   const MAX_DISPLAY_PERCENT = 90;
-  const percentage = Math.min(percentage_complete, MAX_DISPLAY_PERCENT);
+  const percentage = Math.min(percentage_complete, isCampaign ? 100 : MAX_DISPLAY_PERCENT);
   // A campaign goal (for example the trip to nationals) shows its own name.
-  const isCampaign = activeGoal.goal_type === 'campaign';
-  const goalLabel = isCampaign ? activeGoal.goal_name : 'Monthly Goal';
+  const goalLabel = isCampaign ? 'Road to Nationals' : 'Monthly Goal';
+  const formattedTarget = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(activeGoal.target_amount);
   const goalNote = isCampaign
     ? 'Every gift counts toward getting the team there.'
     : 'Tracked month by month to keep every player on the ice.';
-  const raisedLabel = isCampaign ? 'Raised so far:' : 'Raised this month:';
-  const completionLabel = `${percentage.toFixed(1)}% complete`;
+  const raisedLabel = isCampaign ? `Raised toward ${formattedTarget}:` : 'Raised this month:';
+  const completionLabel = `${percentage.toFixed(1)}% ${isCampaign ? 'of the way to San Jose' : 'complete'}`;
 
   // Compact mode (for hero section)
   if (mode === 'compact') {
@@ -73,7 +77,7 @@ const DonationProgressBar = ({
               {goalLabel}
             </span>
             <span className="text-yellow-400 font-semibold">
-              {formattedCurrent} raised
+              {formattedCurrent}{isCampaign ? ` of ${formattedTarget}` : ' raised'}
             </span>
           </div>
         )}

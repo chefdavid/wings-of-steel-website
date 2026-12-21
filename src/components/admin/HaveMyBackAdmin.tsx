@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { Check, Copy, Download, FileText, Mail, MessageSquare, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { getTeamCoaches, getTeamPlayers } from '../../utils/teamQueries';
 import type { CoachWithTeams, PlayerWithTeams } from '../../types/database';
@@ -41,6 +41,12 @@ interface Row {
   handed_to: string | null;
   entered_by: string | null;
   entered_at: string | null;
+  entered_from: string | null;
+  receipt_emailed_at: string | null;
+  receipt_texted_at: string | null;
+  addon_donation: number | null;
+  company_name: string | null;
+  show_on_site: boolean | null;
   message: string | null;
   player_id: string | null;
   player_name: string | null;
@@ -49,7 +55,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, entered_by, entered_at, message, player_name, supporter_tier, shirt_name';
+  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, entered_by, entered_at, entered_from, receipt_emailed_at, receipt_texted_at, addon_donation, company_name, show_on_site, message, player_name, supporter_tier, shirt_name';
 const PASSCODE_KEY = 'wos-sponsors-passcode';
 
 const UNASSIGNED = '';
@@ -59,6 +65,8 @@ const EMPTY_OFFLINE = {
   checkNumber: '',
   handedTo: '',
   enteredBy: '',
+  sendEmail: true,
+  sendText: false,
   receivedOn: today(),
   tier: 'individual' as SupporterTier,
   shirtName: '',
@@ -91,6 +99,8 @@ const HaveMyBackAdmin = () => {
   const [editing, setEditing] = useState<{ id: string; shirtName: string; playerId: string } | null>(null);
   const [offline, setOffline] = useState<typeof EMPTY_OFFLINE | null>(null);
   const [copied, setCopied] = useState('');
+  const [notice, setNotice] = useState('');
+  const [detailId, setDetailId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -179,7 +189,7 @@ const HaveMyBackAdmin = () => {
         body: JSON.stringify(body),
       });
       const result = await response.json().catch(() => null);
-      if (response.ok) return true;
+      if (response.ok) return (result ?? {}) as { receipt?: { email: string; sms: string } };
       if (result?.code === 'passcode') {
         sessionStorage.removeItem(PASSCODE_KEY);
         setNeedPasscode(true);
@@ -227,9 +237,30 @@ const HaveMyBackAdmin = () => {
       phone: offline.phone.trim(),
       amount,
       paidBy: offline.paidBy,
+      sendEmail: offline.sendEmail && !!offline.email.trim(),
+      sendText: offline.sendText && !!offline.phone.trim(),
     });
     if (!saved) return;
+    const r = saved.receipt;
+    const said = (kind: string, status?: string) =>
+      status === 'sent' ? `${kind} sent` : status === 'failed' ? `${kind} FAILED` : `${kind} not sent`;
+    setNotice(
+      offline.sendEmail || offline.sendText
+        ? `Saved. ${[offline.sendEmail && said('Email receipt', r?.email), offline.sendText && said('Text receipt', r?.sms)].filter(Boolean).join(' · ')}`
+        : 'Saved.'
+    );
     setOffline(null);
+    load();
+  };
+
+  const resendReceipt = async (donationId: string, how: { email?: boolean; text?: boolean }) => {
+    setNotice('');
+    const result = await send({ action: 'resend', donationId, sendEmail: !!how.email, sendText: !!how.text });
+    if (!result) return;
+    const r = result.receipt;
+    const said = (kind: string, status?: string) =>
+      status === 'sent' ? `${kind} sent` : status === 'failed' ? `${kind} FAILED` : `${kind} not sent (no address, or not set up)`;
+    setNotice([how.email && said('Email receipt', r?.email), how.text && said('Text receipt', r?.sms)].filter(Boolean).join(' · '));
     load();
   };
 
@@ -305,7 +336,7 @@ const HaveMyBackAdmin = () => {
             <RefreshCw size={16} aria-hidden="true" />
             Refresh
           </button>
-          <button onClick={() => { setError(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
+          <button onClick={() => { setError(''); setNotice(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700">
             <Plus size={16} aria-hidden="true" />
             Add a check or cash order
           </button>
@@ -316,6 +347,7 @@ const HaveMyBackAdmin = () => {
         </div>
       </div>
 
+      {notice && <p role="status" className="rounded-lg bg-green-50 p-4 font-medium text-green-900">{notice}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 font-medium text-red-800">{error}</p>}
 
       {needPasscode && (
@@ -457,6 +489,18 @@ const HaveMyBackAdmin = () => {
               <input id="hmba-phone" type="tel" maxLength={40} value={offline.phone} onChange={(e) => setOffline({ ...offline, phone: e.target.value })} className={inputClass} />
             </div>
           </div>
+          <div className="space-y-1 md:col-span-2">
+            <p className={labelClass}>Send the supporter a thank-you receipt</p>
+            <label className="flex items-center gap-2 text-sm text-gray-900">
+              <input type="checkbox" checked={offline.sendEmail} disabled={!offline.email.trim()} onChange={(e) => setOffline({ ...offline, sendEmail: e.target.checked })} />
+              Email it{offline.email.trim() ? '' : ' (enter an email above)'}
+            </label>
+            <label className="flex items-center gap-2 text-sm text-gray-900">
+              <input type="checkbox" checked={offline.sendText} disabled={!offline.phone.trim()} onChange={(e) => setOffline({ ...offline, sendText: e.target.checked })} />
+              Text it{offline.phone.trim() ? '' : ' (enter a phone above)'}
+            </label>
+            <p className="text-xs text-gray-600">Thanks them for having the player's back and helping send the team to San Jose.</p>
+          </div>
           <div className="flex gap-2 md:col-span-2">
             <button type="submit" disabled={busy} className="rounded-lg bg-steel-blue px-5 py-2 font-semibold text-white hover:bg-dark-steel disabled:opacity-60">
               {busy ? 'Saving' : 'Save supporter'}
@@ -467,6 +511,82 @@ const HaveMyBackAdmin = () => {
           </div>
         </form>
       )}
+
+      {detailId && (() => {
+        const shirts = rows.filter((r) => r.donation_id === detailId);
+        const o = shirts[0];
+        if (!o) return null;
+        const card = !!o.stripe_payment_intent_id;
+        const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : null);
+        const lines: [string, React.ReactNode][] = [
+          ['Order', `${hmbTier(o.supporter_tier)?.label ?? 'Supporter'} · ${o.shirts} ${o.shirts === 1 ? 'shirt' : 'shirts'}`],
+          ['Name on shirt', o.shirt_name],
+          ['Backing', o.supporter_tier === 'all' ? 'Every player and coach' : shirts.map(playerLabel).join(', ')],
+          ['Total', `${money(o.amount)}${Number(o.addon_donation) > 0 ? ` (includes ${money(Number(o.addon_donation))} extra gift)` : ''}`],
+          ['Status', o.payment_status === 'succeeded' ? 'Paid' : o.payment_status],
+          ['Paid by', card ? `Card (Stripe ${o.stripe_payment_intent_id})` : o.message?.replace('Paper form, paid by ', '') || 'Paper form'],
+          ['Supporter', `${o.donor_name}${o.company_name ? ` · ${o.company_name}` : ''}`],
+          ['Email', o.donor_email || 'None'],
+          ['Phone', o.donor_phone || 'None'],
+          ['Shown on website', o.show_on_site === false ? 'No (hidden)' : 'Yes'],
+          ['Order date', when(o.created_at)],
+          ...(!card
+            ? ([
+                ['Handed to', o.handed_to || 'Not recorded'],
+                ['Entered by', o.entered_by ? `${o.entered_by}${o.entered_at ? ` on ${when(o.entered_at)}` : ''}${o.entered_from ? ` from ${o.entered_from}` : ''}` : 'Not recorded'],
+              ] as [string, React.ReactNode][])
+            : []),
+        ];
+        return (
+          <div className="rounded-xl border-2 border-steel-blue bg-white p-5 shadow-sm">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h3 className="flex items-center gap-2 font-bold text-gray-900">
+                <FileText size={18} aria-hidden="true" /> Order details
+              </h3>
+              <button onClick={() => setDetailId(null)} aria-label="Close order details" className="rounded-md border border-gray-300 p-1.5 text-gray-800 hover:bg-gray-50">
+                <X size={16} aria-hidden="true" />
+              </button>
+            </div>
+            <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+              {lines.map(([label, value]) => (
+                <div key={label} className="flex gap-2">
+                  <dt className="w-32 flex-shrink-0 font-semibold text-gray-700">{label}</dt>
+                  <dd className="min-w-0 break-words text-gray-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-4 rounded-lg bg-gray-50 p-4">
+              <h4 className="mb-2 font-semibold text-gray-900">Receipt</h4>
+              <p className="text-sm text-gray-800">
+                Email: {o.receipt_emailed_at ? `sent ${when(o.receipt_emailed_at)}` : card ? 'sent automatically when it was paid' : 'not sent yet'}
+                <br />
+                Text: {o.receipt_texted_at ? `sent ${when(o.receipt_texted_at)}` : 'not sent yet'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  disabled={busy || !o.donor_email}
+                  onClick={() => resendReceipt(o.donation_id, { email: true })}
+                  className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 text-sm font-semibold text-white hover:bg-dark-steel disabled:opacity-50"
+                >
+                  <Mail size={16} aria-hidden="true" /> {o.receipt_emailed_at || card ? 'Email receipt again' : 'Email receipt'}
+                </button>
+                <button
+                  disabled={busy || !o.donor_phone}
+                  onClick={() => resendReceipt(o.donation_id, { text: true })}
+                  className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <MessageSquare size={16} aria-hidden="true" /> {o.receipt_texted_at ? 'Text receipt again' : 'Text receipt'}
+                </button>
+              </div>
+              {(!o.donor_email || !o.donor_phone) && (
+                <p className="mt-2 text-xs text-gray-600">
+                  {!o.donor_email && 'No email on this order. '}{!o.donor_phone && 'No phone on this order.'}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {!loading && (
         <div className="rounded-xl bg-white p-5 shadow-sm">
@@ -624,6 +744,14 @@ const HaveMyBackAdmin = () => {
                         </button>
                       </span>
                     ) : (
+                      <span className="inline-flex gap-1">
+                      <button
+                        onClick={() => { setNotice(''); setDetailId(r.donation_id); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+                        aria-label={`Details for ${r.shirt_name}`}
+                        className="rounded-md border border-gray-300 p-2 text-gray-800 hover:bg-gray-50"
+                      >
+                        <FileText size={16} aria-hidden="true" />
+                      </button>
                       <button
                         onClick={() => { setError(''); setEditing({ id: r.id, shirtName: r.shirt_name ?? '', playerId: r.player_id ?? r.coach_id ?? UNASSIGNED }); }}
                         aria-label={`Edit ${r.shirt_name}`}
@@ -631,6 +759,7 @@ const HaveMyBackAdmin = () => {
                       >
                         <Pencil size={16} aria-hidden="true" />
                       </button>
+                      </span>
                     )}
                   </td>
                 </tr>
