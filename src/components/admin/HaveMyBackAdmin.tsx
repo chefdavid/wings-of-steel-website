@@ -50,15 +50,18 @@ const COLUMNS =
 const PASSCODE_KEY = 'wos-sponsors-passcode';
 
 const UNASSIGNED = '';
+const today = () => new Date().toLocaleDateString('en-CA');
 const EMPTY_OFFLINE = {
-  playerId: UNASSIGNED,
+  playerIds: [UNASSIGNED] as string[],
+  checkNumber: '',
+  receivedOn: today(),
   tier: 'individual' as SupporterTier,
   shirtName: '',
   supporterName: '',
   email: '',
   phone: '',
   amount: '25',
-  paidBy: 'Cash',
+  paidBy: 'Check',
 };
 
 const inputClass =
@@ -199,7 +202,9 @@ const HaveMyBackAdmin = () => {
     if (!(amount > 0)) return setError('Enter the amount received.');
     const saved = await send({
       action: 'offline',
-      personId: offline.playerId,
+      personIds: offline.tier === 'all' ? [UNASSIGNED] : offline.playerIds,
+      checkNumber: offline.checkNumber.trim(),
+      receivedOn: offline.receivedOn,
       tier: offline.tier,
       shirtName,
       supporterName: offline.supporterName.trim(),
@@ -285,7 +290,7 @@ const HaveMyBackAdmin = () => {
           </button>
           <button onClick={() => { setError(''); setOffline(EMPTY_OFFLINE); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
             <Plus size={16} aria-hidden="true" />
-            Add a paper form
+            Add a check or cash order
           </button>
           <button onClick={exportCsv} disabled={paid.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 font-semibold text-white hover:bg-dark-steel disabled:opacity-60">
             <Download size={16} aria-hidden="true" />
@@ -320,18 +325,55 @@ const HaveMyBackAdmin = () => {
 
       {offline && (
         <form onSubmit={saveOffline} className="grid gap-4 rounded-xl bg-white p-5 shadow-sm md:grid-cols-2">
-          <h3 className="font-bold text-gray-900 md:col-span-2">Add a paper form (cash or check)</h3>
+          <h3 className="font-bold text-gray-900 md:col-span-2">Add a check or cash order</h3>
           <div>
             <label htmlFor="hmba-shirt" className={labelClass}>Name to print on the shirt</label>
             <input id="hmba-shirt" required maxLength={HMB_SHIRT_NAME_MAX} value={offline.shirtName} onChange={(e) => setOffline({ ...offline, shirtName: e.target.value })} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="hmba-player" className={labelClass}>
-              {offline.tier === 'all' ? 'Player (not needed: goes on every shirt)' : 'Player'}
-            </label>
-            <select id="hmba-player" disabled={offline.tier === 'all'} value={offline.playerId} onChange={(e) => setOffline({ ...offline, playerId: e.target.value })} className={inputClass}>
-              {playerOptions}
-            </select>
+            <p className={labelClass}>
+              {offline.tier === 'all' ? 'Player (not needed: goes on every shirt)' : 'Player or coach'}
+            </p>
+            <div className="space-y-2">
+              {(offline.tier === 'all' ? [UNASSIGNED] : offline.playerIds).map((id, i) => (
+                <div key={i} className="flex gap-2">
+                  <select
+                    aria-label={`Player or coach ${i + 1}`}
+                    disabled={offline.tier === 'all'}
+                    value={id}
+                    onChange={(e) => setOffline({ ...offline, playerIds: offline.playerIds.map((v, j) => (j === i ? e.target.value : v)) })}
+                    className={inputClass}
+                  >
+                    {playerOptions}
+                  </select>
+                  {offline.playerIds.length > 1 && offline.tier !== 'all' && (
+                    <button
+                      type="button"
+                      aria-label="Remove this player"
+                      onClick={() => {
+                        const playerIds = offline.playerIds.filter((_, j) => j !== i);
+                        setOffline({ ...offline, playerIds, amount: String((hmbTier(offline.tier)?.amount ?? 0) * playerIds.length) });
+                      }}
+                      className="rounded-lg border border-gray-300 px-3 text-gray-800 hover:bg-gray-50"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+            {offline.tier !== 'all' && (
+              <button
+                type="button"
+                onClick={() => {
+                  const playerIds = [...offline.playerIds, UNASSIGNED];
+                  setOffline({ ...offline, playerIds, amount: String((hmbTier(offline.tier)?.amount ?? 0) * playerIds.length) });
+                }}
+                className="mt-2 text-sm font-semibold text-steel-blue hover:underline"
+              >
+                + Add another player or coach (same name, one more shirt)
+              </button>
+            )}
           </div>
           <div>
             <label htmlFor="hmba-tier" className={labelClass}>Level</label>
@@ -340,7 +382,7 @@ const HaveMyBackAdmin = () => {
               value={offline.tier}
               onChange={(e) => {
                 const tier = e.target.value as SupporterTier;
-                setOffline({ ...offline, tier, amount: String(hmbTier(tier)?.amount ?? offline.amount) });
+                setOffline({ ...offline, tier, amount: String((hmbTier(tier)?.amount ?? Number(offline.amount)) * (tier === 'all' ? 1 : offline.playerIds.length)) });
               }}
               className={inputClass}
             >
@@ -357,11 +399,21 @@ const HaveMyBackAdmin = () => {
             <div>
               <label htmlFor="hmba-paid" className={labelClass}>Paid by</label>
               <select id="hmba-paid" value={offline.paidBy} onChange={(e) => setOffline({ ...offline, paidBy: e.target.value })} className={inputClass}>
-                <option>Cash</option>
                 <option>Check</option>
+                <option>Cash</option>
                 <option>Other</option>
               </select>
             </div>
+          </div>
+          {offline.paidBy === 'Check' && (
+            <div>
+              <label htmlFor="hmba-check" className={labelClass}>Check number</label>
+              <input id="hmba-check" maxLength={30} value={offline.checkNumber} onChange={(e) => setOffline({ ...offline, checkNumber: e.target.value })} className={inputClass} />
+            </div>
+          )}
+          <div>
+            <label htmlFor="hmba-date" className={labelClass}>Date received</label>
+            <input id="hmba-date" type="date" required max={today()} value={offline.receivedOn} onChange={(e) => setOffline({ ...offline, receivedOn: e.target.value })} className={inputClass} />
           </div>
           <div>
             <label htmlFor="hmba-name" className={labelClass}>Supporter name</label>
