@@ -21,17 +21,9 @@ import { isDevPreview } from '../utils/devPreview';
 import { HMB_EVENT_KEY, HMB_TIERS, hmbCoachLink, hmbHimHer, hmbIsClosed, hmbPlayerLink } from '../data/haveMyBack';
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
-import CardShare, { SITE } from './CardShare';
 import GameChip from './GameChip';
 import InstagramLink from './InstagramLink';
 import { computeGame, emptyGame } from '../utils/hmbGame';
-
-// Words and link for the share buttons on a card. While Have My Back is open
-// the share asks for a name on the shirt; otherwise it just introduces them.
-const shareText = (first: string, hmbOpen: boolean, coach = false) =>
-  hmbOpen
-    ? `Have ${coach ? 'Coach ' : ''}${first}'s back! Help send ${hmbHimHer(first)} and the Wings of Steel sled hockey team to Nationals in San Jose. Your name goes on their shirt.`
-    : `Meet ${coach ? 'Coach ' : ''}${first} of Wings of Steel sled hockey, where no child pays to play.`;
 
 const Team = () => {
   const [selectedPlayer, setSelectedPlayer] = useState<PlayerWithTeams | null>(null);
@@ -228,12 +220,6 @@ const Team = () => {
                 )}
                 {player.instagram && <div className="mt-2 flex justify-center"><InstagramLink handle={player.instagram} name={`${player.first_name} ${player.last_name}`.trim()} /></div>}
                 {hmbOpen && <GameChip first={player.first_name} game={game.byPerson[player.id] ?? emptyGame()} className="mt-2" />}
-                <CardShare
-                  name={player.first_name}
-                  url={`${SITE}${playerPath(player)}`}
-                  text={shareText(player.first_name, hmbOpen)}
-                  className="mt-2"
-                />
               </motion.div>
             ))}
             </div>
@@ -325,12 +311,6 @@ const Team = () => {
                   </>
                 )}
                 {hmbOpen && coach.id && <GameChip first={coach.first_name} game={game.byPerson[coach.id] ?? emptyGame()} className="mt-2" />}
-                <CardShare
-                  name={`Coach ${coach.first_name}`}
-                  url={coach.id ? `${SITE}${hmbCoachLink(coach.id)}` : SITE}
-                  text={shareText(coach.first_name, hmbOpen, true)}
-                  className="mt-2"
-                />
                 </motion.div>
               ))}
             </div>
@@ -390,7 +370,6 @@ const Team = () => {
                 <p className="w-full text-center text-sm font-semibold text-white">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
               )}
               {zoomedPlayer.instagram && <InstagramLink handle={zoomedPlayer.instagram} name={`${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim()} className="mx-auto" />}
-              <CardShare name={zoomedPlayer.first_name} url={`${SITE}${playerPath(zoomedPlayer)}`} text={shareText(zoomedPlayer.first_name, hmbOpen)} className="w-full text-white" />
               {hmbOpen ? (
                 <Link
                   to={hmbPlayerLink(zoomedPlayer.id)}
@@ -464,7 +443,6 @@ const Team = () => {
               {hmbOpen && zoomedCoach.id && (
                 <p className="w-full text-center text-sm font-semibold text-white">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
               )}
-              <CardShare name={`Coach ${zoomedCoach.first_name}`} url={zoomedCoach.id ? `${SITE}${hmbCoachLink(zoomedCoach.id)}` : SITE} text={shareText(zoomedCoach.first_name, hmbOpen, true)} className="w-full text-white" />
               {hmbOpen && zoomedCoach.id ? (
                 <Link
                   to={hmbCoachLink(zoomedCoach.id)}
@@ -570,7 +548,6 @@ const Team = () => {
                         <p className="mt-4 text-sm font-semibold">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
                       )}
                       {selectedPlayer.instagram && <InstagramLink handle={selectedPlayer.instagram} name={`${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim()} className="mt-4" />}
-                      <CardShare name={selectedPlayer.first_name} url={`${SITE}${playerPath(selectedPlayer)}`} text={shareText(selectedPlayer.first_name, hmbOpen)} className="mt-4 justify-start text-white" />
                       {hmbOpen ? (
                         <Link
                           to={hmbPlayerLink(selectedPlayer.id)}
@@ -740,7 +717,6 @@ const Team = () => {
                       {hmbOpen && selectedCoach.id && (
                         <p className="mt-4 text-sm font-semibold">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
                       )}
-                      <CardShare name={`Coach ${selectedCoach.first_name}`} url={selectedCoach.id ? `${SITE}${hmbCoachLink(selectedCoach.id)}` : SITE} text={shareText(selectedCoach.first_name, hmbOpen, true)} className="mt-4 justify-start text-white" />
                       {hmbOpen && selectedCoach.id ? (
                         <Link
                           to={hmbCoachLink(selectedCoach.id)}
