@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { AlertTriangle, Car, Check, CheckCircle, CreditCard, Heart, Loader, Lock, Share2, Trophy } from 'lucide-react'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
+import DonationProgressBar from '../components/DonationProgressBar'
 import type { Stripe } from '@stripe/stripe-js'
 import { stripeService } from '../services/stripe'
 import { trackEvent } from '../utils/analytics'
@@ -505,6 +506,7 @@ const HaveMyBack = () => {
               {nationalsOn && <span className="mt-1 block text-4xl text-white md:text-5xl">for Nationals</span>}
             </h1>
             <p className="mb-2 text-2xl font-bold text-white">{HMB_HEADLINE}</p>
+            {nationalsOn && <DonationProgressBar mode="compact" showDetails={true} className="mb-4 max-w-md" />}
             <p className="mb-6 text-lg text-gray-200">
               ${HMB_TIERS[0].amount} puts your name on the back of their Have My Back Nationals T-shirt, alongside
               their other supporters. Choose as many players and coaches as you like.

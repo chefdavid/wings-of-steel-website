@@ -1,12 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { sendHaveMyBackReceipt } from '../lib/donationEmails.js';
 
 // Have My Back admin writes (src/components/admin/HaveMyBackAdmin.tsx).
 //
 // POST { action: 'edit', backingId, shirtName, personId }
 //        changes the printed name and/or who one shirt is for.
 // POST { action: 'offline', tier, shirtName, supporterName, email, phone,
-//        amount, paidBy, checkNumber, receivedOn, handedTo, enteredBy, personId | personIds }
+//        amount, paidBy, checkNumber, receivedOn, handedTo, enteredBy, sendEmail, sendText, personId | personIds }
 //        adds a paper form (cash or check) as a paid supporter. personIds
 //        backs several people with one payment (one shirt each).
 //
@@ -53,6 +54,16 @@ async function findPerson(supabase, personId) {
   const { data: coach } = await supabase.from('coaches').select('id').eq('id', personId).maybeSingle();
   if (coach) return { player_id: null, coach_id: coach.id };
   return null;
+}
+
+// Remembers when a receipt email or text last went out.
+async function logReceipt(supabase, donationId, receipt) {
+  const now = new Date().toISOString();
+  const update = {
+    ...(receipt.email === 'sent' ? { receipt_emailed_at: now } : {}),
+    ...(receipt.sms === 'sent' ? { receipt_texted_at: now } : {}),
+  };
+  if (Object.keys(update).length) await supabase.from('donations').update(update).eq('id', donationId);
 }
 
 // Rewrites donations.player_name, the readable list the emails and the
@@ -112,6 +123,21 @@ export const handler = async (event) => {
   }
 
   try {
+    // Send (or send again) a thank-you receipt for any Have My Back order.
+    if (payload.action === 'resend') {
+      if (!isUuid(payload.donationId)) return json(400, { error: 'That order was not found.' });
+      const { data: saved } = await supabase
+        .from('donations')
+        .select('*')
+        .eq('id', payload.donationId)
+        .eq('event_tag', EVENT_TAG)
+        .maybeSingle();
+      if (!saved) return json(404, { error: 'That order was not found. Refresh and try again.' });
+      const receipt = await sendHaveMyBackReceipt(saved, { email: payload.sendEmail === true, sms: payload.sendText === true });
+      await logReceipt(supabase, saved.id, receipt);
+      return json(200, { ok: true, receipt });
+    }
+
     const shirtName = clean(payload.shirtName, 80);
     if (!shirtName) return json(400, { error: 'The name on the shirt cannot be blank.' });
     if (shirtName.length > SHIRT_NAME_MAX) {
@@ -218,7 +244,16 @@ export const handler = async (event) => {
       } else {
         await refreshSummary(supabase, donation.id);
       }
-      return json(200, { ok: true });
+      // Optional thank-you receipt by email and/or text.
+      let receipt = { email: 'skipped', sms: 'skipped' };
+      if (payload.sendEmail === true || payload.sendText === true) {
+        const { data: saved } = await supabase.from('donations').select('*').eq('id', donation.id).maybeSingle();
+        if (saved) {
+          receipt = await sendHaveMyBackReceipt(saved, { email: payload.sendEmail === true, sms: payload.sendText === true });
+          await logReceipt(supabase, saved.id, receipt);
+        }
+      }
+      return json(200, { ok: true, receipt });
     }
 
     return json(400, { error: 'Unknown action.' });

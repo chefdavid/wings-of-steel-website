@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { Link } from 'react-router-dom';
 import { FaHeart } from 'react-icons/fa';
 import UsaHockeyLogo from './UsaHockeyLogo';
+import DonationProgressBar from './DonationProgressBar';
 import { useDonationGoals } from '../hooks/useDonationGoals';
 import { useEventVisibility } from '../hooks/useEventVisibility';
 import { isDevPreview } from '../utils/devPreview';
@@ -109,18 +110,18 @@ const NationalsBanner = () => {
                 Just donate
               </Link>
             </div>
+            {campaign && (
+              <div className="mt-4 max-w-md mx-auto md:mx-0 text-left">
+                <DonationProgressBar mode="compact" showDetails={true} />
+              </div>
+            )}
             <p className="text-ice-blue text-xs sm:text-sm mt-3">
               Help the {NATIONALS_TITLES} champions get to{' '}
               <a href={NATIONALS_INFO_URL} target="_blank" rel="noopener noreferrer" className="underline hover:text-yellow-400">
                 Sled Nationals
               </a>{' '}
               · {NATIONALS_DATES} · {NATIONALS_PLACE}
-              {campaign && (
-                <span className="block text-yellow-400 font-bold text-base sm:text-lg my-1">
-                  Goal: {formatDollars(campaign.target_amount)}
-                </span>
-              )}
-              {!campaign && <br />}
+              <br />
               {SEASON_LINE}.
             </p>
           </div>
