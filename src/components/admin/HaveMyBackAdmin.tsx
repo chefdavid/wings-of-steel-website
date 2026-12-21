@@ -336,7 +336,7 @@ const HaveMyBackAdmin = () => {
             <RefreshCw size={16} aria-hidden="true" />
             Refresh
           </button>
-          <button onClick={() => { setError(''); setNotice(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
+          <button onClick={() => { setError(''); setNotice(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700">
             <Plus size={16} aria-hidden="true" />
             Add a check or cash order
           </button>
