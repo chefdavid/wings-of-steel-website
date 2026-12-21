@@ -39,6 +39,8 @@ interface Row {
   payment_status: string;
   stripe_payment_intent_id: string | null;
   handed_to: string | null;
+  entered_by: string | null;
+  entered_at: string | null;
   message: string | null;
   player_id: string | null;
   player_name: string | null;
@@ -47,7 +49,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, message, player_name, supporter_tier, shirt_name';
+  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, entered_by, entered_at, message, player_name, supporter_tier, shirt_name';
 const PASSCODE_KEY = 'wos-sponsors-passcode';
 
 const UNASSIGNED = '';
@@ -56,6 +58,7 @@ const EMPTY_OFFLINE = {
   playerIds: [UNASSIGNED] as string[],
   checkNumber: '',
   handedTo: '',
+  enteredBy: '',
   receivedOn: today(),
   tier: 'individual' as SupporterTier,
   shirtName: '',
@@ -209,11 +212,13 @@ const HaveMyBackAdmin = () => {
     if (!offline.supporterName.trim()) return setError("Enter the supporter's name.");
     if (!(amount > 0)) return setError('Enter the amount received.');
     if (!offline.handedTo.trim()) return setError('Enter who the money was handed to.');
+    if (!offline.enteredBy.trim()) return setError('Enter who is entering this order.');
     const saved = await send({
       action: 'offline',
       personIds: offline.tier === 'all' ? [UNASSIGNED] : offline.playerIds,
       checkNumber: offline.checkNumber.trim(),
       handedTo: offline.handedTo.trim(),
+      enteredBy: offline.enteredBy.trim(),
       receivedOn: offline.receivedOn,
       tier: offline.tier,
       shirtName,
@@ -237,7 +242,7 @@ const HaveMyBackAdmin = () => {
   const exportCsv = () => {
     const sorted = [...paid].sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'en', { numeric: true }));
     const lines = [
-      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Handed to', 'Date'].map(csvCell).join(','),
+      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Handed to', 'Entered by', 'Date'].map(csvCell).join(','),
       ...sorted.map((r) =>
         [
           playerLabel(r),
@@ -249,6 +254,7 @@ const HaveMyBackAdmin = () => {
           r.donor_phone,
           r.stripe_payment_intent_id ? 'Card (website)' : r.message || 'Paper form',
           r.handed_to,
+          r.entered_by,
           new Date(r.created_at).toLocaleDateString('en-US'),
         ]
           .map(csvCell)
@@ -299,7 +305,7 @@ const HaveMyBackAdmin = () => {
             <RefreshCw size={16} aria-hidden="true" />
             Refresh
           </button>
-          <button onClick={() => { setError(''); setOffline(EMPTY_OFFLINE); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
+          <button onClick={() => { setError(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50">
             <Plus size={16} aria-hidden="true" />
             Add a check or cash order
           </button>
@@ -428,6 +434,10 @@ const HaveMyBackAdmin = () => {
             <datalist id="hmba-handed-list">
               {[...new Set(rows.map((r) => r.handed_to).filter(Boolean))].map((n) => <option key={n} value={n as string} />)}
             </datalist>
+          </div>
+          <div>
+            <label htmlFor="hmba-by" className={labelClass}>Entered by (you)</label>
+            <input id="hmba-by" required maxLength={120} value={offline.enteredBy} onChange={(e) => setOffline({ ...offline, enteredBy: e.target.value })} className={inputClass} />
           </div>
           <div>
             <label htmlFor="hmba-date" className={labelClass}>Date received</label>
@@ -596,6 +606,7 @@ const HaveMyBackAdmin = () => {
                     {r.shirts > 1 && <span className="block text-xs text-gray-600">of {money(r.amount)} for {r.shirts} shirts</span>}
                     <span className="block text-xs text-gray-600">{r.stripe_payment_intent_id ? 'Card' : r.message?.replace('Paper form, paid by ', '') || 'Paper form'}</span>
                     {r.handed_to && <span className="block text-xs text-gray-600">Handed to {r.handed_to}</span>}
+                    {r.entered_by && <span className="block text-xs text-gray-600">Entered by {r.entered_by}{r.entered_at ? ` on ${new Date(r.entered_at).toLocaleDateString('en-US')}` : ''}</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-800">
                     {r.donor_name}

@@ -17,6 +17,9 @@ const AdminAuth = ({ onLogin }: AdminAuthProps) => {
     setLoading(true);
     setError('');
 
+    // Remembered so the Have My Back order log can say who typed an order in.
+    // The sign-in itself is not checked yet, so this is only what was typed.
+    sessionStorage.setItem('wos-admin-email', email.trim().toLowerCase());
     // TEMPORARY: Bypass authentication for development
     setTimeout(() => {
       setLoading(false);
