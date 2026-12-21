@@ -281,6 +281,11 @@ const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
 
       {/* Main content */}
       <div className="flex-1 min-w-0 flex flex-col">
+        {/* Who is signed in. Orders entered here are logged with this name. */}
+        <div role="status" className="bg-yellow-100 border-b border-yellow-300 px-6 py-2 text-sm text-yellow-900">
+          <span className="font-semibold">Signed in as {sessionStorage.getItem('wos-admin-email') || 'unknown (sign out and back in)'}.</span>{' '}
+          Orders and changes made here are logged with your name, the time and your network address.
+        </div>
         {/* Header */}
         <header className="bg-white shadow-sm border-b border-gray-200 px-6 py-4">
           <div className="flex items-center justify-between">
