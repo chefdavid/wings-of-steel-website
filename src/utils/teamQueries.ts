@@ -45,6 +45,7 @@ const PUBLIC_PLAYER_COLUMNS = [
   'team_jersey_number',
   'team_position',
   'is_captain',
+  'instagram',
 ].join(',');
 
 export const getTeamPlayers = async (teamType: TeamType): Promise<PlayerWithTeams[]> => {
