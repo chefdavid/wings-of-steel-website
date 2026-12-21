@@ -95,7 +95,10 @@ const menuGroups: MenuGroup[] = [
 ];
 
 const AdminDashboard = ({ onLogout }: AdminDashboardProps) => {
-  const [activeSection, setActiveSection] = useState<AdminSection>('home');
+  const [activeSection, setActiveSection] = useState<AdminSection>(() =>
+    // A Have My Back link (?player=<id>) opens that section straight away.
+    new URLSearchParams(window.location.search).has('player') ? 'have-my-back' : 'home'
+  );
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Groups start open, like the old Events group did.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});

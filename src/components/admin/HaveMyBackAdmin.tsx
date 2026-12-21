@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Check, Copy, Download, FileText, Mail, MessageSquare, Pencil, Plus, RefreshCw, X } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import { Check, Download, FileText, Mail, MessageSquare, Pencil, Plus, RefreshCw, Search, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { getTeamCoaches, getTeamPlayers } from '../../utils/teamQueries';
+import { useDonationGoals } from '../../hooks/useDonationGoals';
 import type { CoachWithTeams, PlayerWithTeams } from '../../types/database';
 import {
   HMB_EVENT_TAG,
@@ -12,47 +14,21 @@ import {
   hmbTier,
   type SupporterTier,
 } from '../../data/haveMyBack';
+import { OverviewBand, PersonCard, PersonDrawer, type OverviewNumbers } from './HaveMyBackPeople';
+import { UNASSIGNED_ID, downloadCsv, money, statsFor, type HmbPerson, type HmbRow as Row } from './haveMyBackShared';
 
 // Have My Back admin: the shirt list. Each payment is a `donations` row tagged
 // HMB_EVENT_TAG, and each shirt its name goes on is a `have_my_back_backings`
-// row (a player, a coach, or nobody yet). The table below is one line per
-// shirt. Online sales arrive paid through Stripe; the paper form on the flyer
-// (cash or check) is typed in here so the printer gets one complete list.
+// row (a player, a coach, or nobody yet). The page opens on a campaign band and
+// a card per player and coach; clicking a card opens the drawer with that
+// person's supporters (HaveMyBackPeople.tsx, deep link ?player=<id>). Below is
+// one line per shirt for the printer and for edits. Online sales arrive paid
+// through Stripe; the paper form on the flyer (cash or check) is typed in here
+// so the printer gets one complete list.
 //
 // Reads straight from the browser, the way the Donations screen does. Saves
 // go through the admin-have-my-back function, which asks for the admin
 // passcode. Colours are inherited from the admin <main>.
-
-interface Row {
-  /** The backing (one shirt). */
-  id: string;
-  donation_id: string;
-  coach_id: string | null;
-  /** How many shirts the payment covers, and this shirt's share of it. */
-  shirts: number;
-  share: number;
-  created_at: string;
-  donor_name: string;
-  donor_email: string;
-  donor_phone: string | null;
-  amount: number;
-  payment_status: string;
-  stripe_payment_intent_id: string | null;
-  handed_to: string | null;
-  entered_by: string | null;
-  entered_at: string | null;
-  entered_from: string | null;
-  receipt_emailed_at: string | null;
-  receipt_texted_at: string | null;
-  addon_donation: number | null;
-  company_name: string | null;
-  show_on_site: boolean | null;
-  message: string | null;
-  player_id: string | null;
-  player_name: string | null;
-  supporter_tier: SupporterTier | null;
-  shirt_name: string | null;
-}
 
 const COLUMNS =
   'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, entered_by, entered_at, entered_from, receipt_emailed_at, receipt_texted_at, addon_donation, company_name, show_on_site, message, player_name, supporter_tier, shirt_name';
@@ -81,8 +57,6 @@ const inputClass =
   'w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 placeholder-gray-500 focus:border-steel-blue focus:outline-none focus:ring-2 focus:ring-steel-blue';
 const labelClass = 'mb-1 block text-sm font-semibold text-gray-800';
 
-const csvCell = (value: unknown) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-const money = (n: number) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`;
 const playerName = (p: PlayerWithTeams) => `${p.first_name || ''} ${p.last_name || ''}`.trim() || p.name;
 const coachName = (c: CoachWithTeams) => `Coach ${`${c.first_name || ''} ${c.last_name || ''}`.trim() || c.name}`;
 
@@ -101,6 +75,12 @@ const HaveMyBackAdmin = () => {
   const [copied, setCopied] = useState('');
   const [notice, setNotice] = useState('');
   const [detailId, setDetailId] = useState<string | null>(null);
+  // The drawer: ?player=<id> in the address opens it (works for coaches too).
+  const [openId, setOpenId] = useState<string | null>(() => new URLSearchParams(window.location.search).get('player'));
+  const [search, setSearch] = useState('');
+  const [sort, setSort] = useState<'raised' | 'fewest' | 'name'>('raised');
+  const [filter, setFilter] = useState<'all' | 'players' | 'coaches' | 'none'>('all');
+  const { activeGoal } = useDonationGoals();
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -176,6 +156,87 @@ const HaveMyBackAdmin = () => {
     const c = coachById(r.coach_id);
     if (c) return coachName(c);
     return r.player_id || r.coach_id ? 'No longer on the roster' : 'Needs a player';
+  };
+
+  // Campaign totals for the header band.
+  const campaign = activeGoal?.goal_type === 'campaign' ? activeGoal : null;
+  const people: HmbPerson[] = useMemo(
+    () => [
+      ...players.map((p) => ({
+        id: p.id,
+        kind: 'player' as const,
+        name: playerName(p),
+        firstName: p.first_name || p.name,
+        lastName: p.last_name || '',
+        number: p.jersey_number || undefined,
+        detail: p.position || undefined,
+        imageUrl: p.image_url,
+        path: hmbPlayerLink(p.id),
+      })),
+      ...coaches.map((c) => ({
+        id: c.id,
+        kind: 'coach' as const,
+        name: coachName(c),
+        firstName: c.first_name || c.name,
+        lastName: c.last_name || '',
+        detail: c.role || undefined,
+        imageUrl: c.image_url,
+        path: hmbCoachLink(c.id),
+      })),
+    ],
+    [players, coaches]
+  );
+  const stats = useMemo(
+    () => people.map((person) => statsFor(person, paid.filter((r) => (person.kind === 'player' ? r.player_id : r.coach_id) === person.id))),
+    [people, paid]
+  );
+  // Each person's share of the goal: the campaign goal split evenly.
+  const shareOfGoal = campaign && people.length ? campaign.target_amount / people.length : null;
+  const unassignedStats = useMemo(
+    () => statsFor({ id: UNASSIGNED_ID, kind: 'player', name: 'Needs a player', firstName: '!', lastName: '' }, unassigned),
+    [unassigned]
+  );
+  const overview: OverviewNumbers = useMemo(() => {
+    const total = payments.reduce((sum, r) => sum + Number(r.amount), 0);
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const recent = payments.filter((r) => new Date(r.created_at).getTime() >= weekAgo);
+    return {
+      raised: paid.reduce((sum, r) => sum + r.share, 0),
+      goal: campaign ? campaign.target_amount : null,
+      goalName: campaign?.goal_name ?? null,
+      supporters: payments.length,
+      names: paid.length,
+      playersBacked: stats.filter((x) => x.rows.length > 0).length,
+      peopleTotal: people.length,
+      average: payments.length ? total / payments.length : 0,
+      last7: recent.reduce((sum, r) => sum + Number(r.amount), 0),
+      last7Count: recent.length,
+      card: payments.filter((r) => r.stripe_payment_intent_id).length,
+      paper: payments.filter((r) => !r.stripe_payment_intent_id).length,
+      unfinished,
+    };
+  }, [paid, payments, stats, people.length, campaign, unfinished]);
+  const visibleStats = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return stats
+      .filter((x) => (filter === 'players' ? x.person.kind === 'player' : filter === 'coaches' ? x.person.kind === 'coach' : filter === 'none' ? x.rows.length === 0 : true))
+      .filter((x) => !q || `${x.person.name} ${x.person.number ?? ''} ${x.person.detail ?? ''}`.toLowerCase().includes(q))
+      .sort((a, b) =>
+        sort === 'name'
+          ? a.person.name.localeCompare(b.person.name, 'en', { numeric: true })
+          : sort === 'fewest'
+            ? a.supporters - b.supporters || a.person.name.localeCompare(b.person.name)
+            : b.raised - a.raised || a.person.name.localeCompare(b.person.name)
+      );
+  }, [stats, search, sort, filter]);
+  const openStats = openId === UNASSIGNED_ID ? unassignedStats : stats.find((x) => x.person.id === openId) ?? null;
+
+  const openPerson = (id: string | null) => {
+    setOpenId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('player', id);
+    else url.searchParams.delete('player');
+    window.history.replaceState(null, '', url);
   };
 
   // Saves go through the function, which checks the admin passcode.
@@ -272,32 +333,22 @@ const HaveMyBackAdmin = () => {
 
   const exportCsv = () => {
     const sorted = [...paid].sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'en', { numeric: true }));
-    const lines = [
-      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Handed to', 'Entered by', 'Date'].map(csvCell).join(','),
-      ...sorted.map((r) =>
-        [
-          playerLabel(r),
-          r.shirt_name,
-          hmbTier(r.supporter_tier)?.label ?? '',
-          r.share.toFixed(2),
-          r.donor_name,
-          r.donor_email,
-          r.donor_phone,
-          r.stripe_payment_intent_id ? 'Card (website)' : r.message || 'Paper form',
-          r.handed_to,
-          r.entered_by,
-          new Date(r.created_at).toLocaleDateString('en-US'),
-        ]
-          .map(csvCell)
-          .join(',')
-      ),
-    ];
-    const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'have-my-back-shirt-list.csv';
-    link.click();
-    URL.revokeObjectURL(url);
+    downloadCsv('have-my-back-shirt-list.csv', [
+      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Handed to', 'Entered by', 'Date'],
+      ...sorted.map((r) => [
+        playerLabel(r),
+        r.shirt_name ?? '',
+        hmbTier(r.supporter_tier)?.label ?? '',
+        r.share.toFixed(2),
+        r.donor_name,
+        r.donor_email,
+        r.donor_phone ?? '',
+        r.stripe_payment_intent_id ? 'Card (website)' : r.message || 'Paper form',
+        r.handed_to ?? '',
+        r.entered_by ?? '',
+        new Date(r.created_at).toLocaleDateString('en-US'),
+      ]),
+    ]);
   };
 
   const playerOptions = (
@@ -317,35 +368,107 @@ const HaveMyBackAdmin = () => {
     </>
   );
 
+  const renderOrder = (donationId: string, onClose?: () => void) => {
+
+        const shirts = rows.filter((r) => r.donation_id === donationId);
+        const o = shirts[0];
+        if (!o) return null;
+        const card = !!o.stripe_payment_intent_id;
+        const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : null);
+        const lines: [string, React.ReactNode][] = [
+          ['Order', `${hmbTier(o.supporter_tier)?.label ?? 'Supporter'} · ${o.shirts} ${o.shirts === 1 ? 'shirt' : 'shirts'}`],
+          ['Name on shirt', o.shirt_name],
+          ['Backing', o.supporter_tier === 'all' ? 'Every player and coach' : shirts.map(playerLabel).join(', ')],
+          ['Total', `${money(o.amount)}${Number(o.addon_donation) > 0 ? ` (includes ${money(Number(o.addon_donation))} extra gift)` : ''}`],
+          ['Status', o.payment_status === 'succeeded' ? 'Paid' : o.payment_status],
+          ['Paid by', card ? `Card (Stripe ${o.stripe_payment_intent_id})` : o.message?.replace('Paper form, paid by ', '') || 'Paper form'],
+          ['Supporter', `${o.donor_name}${o.company_name ? ` · ${o.company_name}` : ''}`],
+          ['Email', o.donor_email || 'None'],
+          ['Phone', o.donor_phone || 'None'],
+          ['Shown on website', o.show_on_site === false ? 'No (hidden)' : 'Yes'],
+          ['Order date', when(o.created_at)],
+          ...(!card
+            ? ([
+                ['Handed to', o.handed_to || 'Not recorded'],
+                ['Entered by', o.entered_by ? `${o.entered_by}${o.entered_at ? ` on ${when(o.entered_at)}` : ''}${o.entered_from ? ` from ${o.entered_from}` : ''}` : 'Not recorded'],
+              ] as [string, React.ReactNode][])
+            : []),
+        ];
+        return (
+          <div className="rounded-xl border-2 border-steel-blue bg-white p-4 shadow-sm sm:p-5">
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <h3 className="flex items-center gap-2 font-bold text-gray-900">
+                <FileText size={18} aria-hidden="true" /> Order details
+              </h3>
+              {onClose && (
+                <button onClick={onClose} aria-label="Close order details" className="rounded-md border border-gray-300 p-1.5 text-gray-800 hover:bg-gray-50">
+                  <X size={16} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
+              {lines.map(([label, value]) => (
+                <div key={label} className="flex gap-2">
+                  <dt className="w-32 flex-shrink-0 font-semibold text-gray-700">{label}</dt>
+                  <dd className="min-w-0 break-words text-gray-900">{value}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="mt-4 rounded-lg bg-gray-50 p-4">
+              <h4 className="mb-2 font-semibold text-gray-900">Receipt</h4>
+              <p className="text-sm text-gray-800">
+                Email: {o.receipt_emailed_at ? `sent ${when(o.receipt_emailed_at)}` : card ? 'sent automatically when it was paid' : 'not sent yet'}
+                <br />
+                Text: {o.receipt_texted_at ? `sent ${when(o.receipt_texted_at)}` : 'not sent yet'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  disabled={busy || !o.donor_email}
+                  onClick={() => resendReceipt(o.donation_id, { email: true })}
+                  className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 text-sm font-semibold text-white hover:bg-dark-steel disabled:opacity-50"
+                >
+                  <Mail size={16} aria-hidden="true" /> {o.receipt_emailed_at || card ? 'Email receipt again' : 'Email receipt'}
+                </button>
+                <button
+                  disabled={busy || !o.donor_phone}
+                  onClick={() => resendReceipt(o.donation_id, { text: true })}
+                  className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                >
+                  <MessageSquare size={16} aria-hidden="true" /> {o.receipt_texted_at ? 'Text receipt again' : 'Text receipt'}
+                </button>
+              </div>
+              {(!o.donor_email || !o.donor_phone) && (
+                <p className="mt-2 text-xs text-gray-600">
+                  {!o.donor_email && 'No email on this order. '}{!o.donor_phone && 'No phone on this order.'}
+                </p>
+              )}
+            </div>
+          </div>
+        );
+  };
+
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-gray-700">Have My Back for Nationals · names for the back of each player's and coach's shirt</p>
-          <p className="mt-1 text-3xl font-bold text-gray-900">
-            {loading ? 'Loading' : `${paid.length} ${paid.length === 1 ? 'shirt name' : 'shirt names'} · ${money(raised)} raised`}
-          </p>
-          {unfinished > 0 && (
-            <p className="mt-1 text-sm text-gray-700">
-              {unfinished} unfinished {unfinished === 1 ? 'checkout is' : 'checkouts are'} not shown. They appear here once paid.
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-60">
-            <RefreshCw size={16} aria-hidden="true" />
-            Refresh
-          </button>
-          <button onClick={() => { setError(''); setNotice(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg bg-red-600 px-4 py-2 font-semibold text-white hover:bg-red-700">
-            <Plus size={16} aria-hidden="true" />
-            Add a check or cash order
-          </button>
-          <button onClick={exportCsv} disabled={paid.length === 0} className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 font-semibold text-white hover:bg-dark-steel disabled:opacity-60">
-            <Download size={16} aria-hidden="true" />
-            Download shirt list
-          </button>
-        </div>
-      </div>
+      <OverviewBand
+        n={overview}
+        loading={loading}
+        actions={
+          <>
+            <button onClick={load} disabled={loading} className="inline-flex items-center gap-2 rounded-lg border border-white/50 px-4 py-2 font-semibold text-white hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60">
+              <RefreshCw size={16} aria-hidden="true" />
+              Refresh
+            </button>
+            <button onClick={() => { setError(''); setNotice(''); setOffline({ ...EMPTY_OFFLINE, receivedOn: today(), enteredBy: sessionStorage.getItem('wos-admin-email') || '' }); }} className="inline-flex items-center gap-2 rounded-lg bg-white px-4 py-2 font-semibold text-dark-steel hover:bg-ice-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+              <Plus size={16} aria-hidden="true" />
+              Add a check or cash order
+            </button>
+            <button onClick={exportCsv} disabled={paid.length === 0} className="inline-flex items-center gap-2 rounded-lg border border-white/50 px-4 py-2 font-semibold text-white hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white disabled:opacity-60">
+              <Download size={16} aria-hidden="true" />
+              Download shirt list
+            </button>
+          </>
+        }
+      />
 
       {notice && <p role="status" className="rounded-lg bg-green-50 p-4 font-medium text-green-900">{notice}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 p-4 font-medium text-red-800">{error}</p>}
@@ -512,85 +635,62 @@ const HaveMyBackAdmin = () => {
         </form>
       )}
 
-      {detailId && (() => {
-        const shirts = rows.filter((r) => r.donation_id === detailId);
-        const o = shirts[0];
-        if (!o) return null;
-        const card = !!o.stripe_payment_intent_id;
-        const when = (v: string | null) => (v ? new Date(v).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : null);
-        const lines: [string, React.ReactNode][] = [
-          ['Order', `${hmbTier(o.supporter_tier)?.label ?? 'Supporter'} · ${o.shirts} ${o.shirts === 1 ? 'shirt' : 'shirts'}`],
-          ['Name on shirt', o.shirt_name],
-          ['Backing', o.supporter_tier === 'all' ? 'Every player and coach' : shirts.map(playerLabel).join(', ')],
-          ['Total', `${money(o.amount)}${Number(o.addon_donation) > 0 ? ` (includes ${money(Number(o.addon_donation))} extra gift)` : ''}`],
-          ['Status', o.payment_status === 'succeeded' ? 'Paid' : o.payment_status],
-          ['Paid by', card ? `Card (Stripe ${o.stripe_payment_intent_id})` : o.message?.replace('Paper form, paid by ', '') || 'Paper form'],
-          ['Supporter', `${o.donor_name}${o.company_name ? ` · ${o.company_name}` : ''}`],
-          ['Email', o.donor_email || 'None'],
-          ['Phone', o.donor_phone || 'None'],
-          ['Shown on website', o.show_on_site === false ? 'No (hidden)' : 'Yes'],
-          ['Order date', when(o.created_at)],
-          ...(!card
-            ? ([
-                ['Handed to', o.handed_to || 'Not recorded'],
-                ['Entered by', o.entered_by ? `${o.entered_by}${o.entered_at ? ` on ${when(o.entered_at)}` : ''}${o.entered_from ? ` from ${o.entered_from}` : ''}` : 'Not recorded'],
-              ] as [string, React.ReactNode][])
-            : []),
-        ];
-        return (
-          <div className="rounded-xl border-2 border-steel-blue bg-white p-5 shadow-sm">
-            <div className="mb-3 flex items-start justify-between gap-3">
-              <h3 className="flex items-center gap-2 font-bold text-gray-900">
-                <FileText size={18} aria-hidden="true" /> Order details
-              </h3>
-              <button onClick={() => setDetailId(null)} aria-label="Close order details" className="rounded-md border border-gray-300 p-1.5 text-gray-800 hover:bg-gray-50">
-                <X size={16} aria-hidden="true" />
-              </button>
-            </div>
-            <dl className="grid gap-x-6 gap-y-2 text-sm md:grid-cols-2">
-              {lines.map(([label, value]) => (
-                <div key={label} className="flex gap-2">
-                  <dt className="w-32 flex-shrink-0 font-semibold text-gray-700">{label}</dt>
-                  <dd className="min-w-0 break-words text-gray-900">{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className="mt-4 rounded-lg bg-gray-50 p-4">
-              <h4 className="mb-2 font-semibold text-gray-900">Receipt</h4>
-              <p className="text-sm text-gray-800">
-                Email: {o.receipt_emailed_at ? `sent ${when(o.receipt_emailed_at)}` : card ? 'sent automatically when it was paid' : 'not sent yet'}
-                <br />
-                Text: {o.receipt_texted_at ? `sent ${when(o.receipt_texted_at)}` : 'not sent yet'}
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                <button
-                  disabled={busy || !o.donor_email}
-                  onClick={() => resendReceipt(o.donation_id, { email: true })}
-                  className="inline-flex items-center gap-2 rounded-lg bg-steel-blue px-4 py-2 text-sm font-semibold text-white hover:bg-dark-steel disabled:opacity-50"
-                >
-                  <Mail size={16} aria-hidden="true" /> {o.receipt_emailed_at || card ? 'Email receipt again' : 'Email receipt'}
-                </button>
-                <button
-                  disabled={busy || !o.donor_phone}
-                  onClick={() => resendReceipt(o.donation_id, { text: true })}
-                  className="inline-flex items-center gap-2 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50"
-                >
-                  <MessageSquare size={16} aria-hidden="true" /> {o.receipt_texted_at ? 'Text receipt again' : 'Text receipt'}
-                </button>
-              </div>
-              {(!o.donor_email || !o.donor_phone) && (
-                <p className="mt-2 text-xs text-gray-600">
-                  {!o.donor_email && 'No email on this order. '}{!o.donor_phone && 'No phone on this order.'}
-                </p>
-              )}
-            </div>
+      {detailId && renderOrder(detailId, () => setDetailId(null))}
+
+      {unassigned.length > 0 && (
+        <p className="rounded-lg bg-yellow-50 p-4 font-medium text-yellow-900">
+          {unassigned.length} {unassigned.length === 1 ? 'name is' : 'names are'} for "wherever it is needed most".
+          Give each one a player in the table below before the shirts are printed.
+        </p>
+      )}
+
+      <section aria-labelledby="hmb-people-title" className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h3 id="hmb-people-title" className="text-xl font-bold text-gray-900">Players and coaches</h3>
+            <p className="text-sm text-gray-700">
+              Click a card to see who is backing them. {shareOfGoal ? `Each bar is a ${money(shareOfGoal)} share of the ${money(campaign!.target_amount)} goal.` : ''}
+            </p>
           </div>
-        );
-      })()}
+          <div className="flex flex-wrap gap-2">
+            <div className="relative">
+              <Search size={16} aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" />
+              <input type="search" aria-label="Search players and coaches" placeholder="Search name or number" value={search} onChange={(e) => setSearch(e.target.value)} className={`${inputClass} !w-52 pl-9`} />
+            </div>
+            <select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} className={`${inputClass} !w-auto`}>
+              <option value="all">Everyone</option>
+              <option value="players">Players</option>
+              <option value="coaches">Coaches</option>
+              <option value="none">No supporters yet</option>
+            </select>
+            <select aria-label="Sort" value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className={`${inputClass} !w-auto`}>
+              <option value="raised">Most raised</option>
+              <option value="fewest">Fewest supporters</option>
+              <option value="name">Name</option>
+            </select>
+          </div>
+        </div>
+        {unassigned.length > 0 && (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <PersonCard s={unassignedStats} goal={null} onOpen={() => openPerson(UNASSIGNED_ID)} />
+          </ul>
+        )}
+        {loading ? (
+          <p className="rounded-xl bg-white p-8 text-center text-gray-700 shadow-sm">Loading</p>
+        ) : visibleStats.length === 0 ? (
+          <p className="rounded-xl bg-white p-8 text-center text-gray-700 shadow-sm">No one matches that.</p>
+        ) : (
+          <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleStats.map((x) => (
+              <PersonCard key={x.person.id} s={x} goal={shareOfGoal} onOpen={() => openPerson(x.person.id)} />
+            ))}
+          </ul>
+        )}
+      </section>
 
       {!loading && (
-        <div className="rounded-xl bg-white p-5 shadow-sm">
-          <h3 className="mb-3 font-bold text-gray-900">Tracking</h3>
+        <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
+          <h3 className="mb-3 text-xl font-bold text-gray-900">Money by level</h3>
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
               { label: 'Raised', value: money(raised) },
@@ -633,55 +733,9 @@ const HaveMyBackAdmin = () => {
         </div>
       )}
 
-      {unassigned.length > 0 && (
-        <p className="rounded-lg bg-yellow-50 p-4 font-medium text-yellow-900">
-          {unassigned.length} {unassigned.length === 1 ? 'name is' : 'names are'} for "wherever it is needed most".
-          Give each one a player in the table below before the shirts are printed.
-        </p>
-      )}
-
-      <div className="rounded-xl bg-white p-5 shadow-sm">
-        <h3 className="mb-1 font-bold text-gray-900">By player and coach</h3>
-        <p className="mb-4 text-sm text-gray-700">
-          Everyone has their own sign-up link. Copy it and send it to the family to share.
-        </p>
-        <ul className="grid gap-3 md:grid-cols-2">
-          {[
-            ...players.map((p) => ({
-              id: p.id,
-              label: `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`,
-              path: hmbPlayerLink(p.id),
-              names: paid.filter((r) => r.player_id === p.id),
-            })),
-            ...coaches.map((c) => ({
-              id: c.id,
-              label: coachName(c),
-              path: hmbCoachLink(c.id),
-              names: paid.filter((r) => r.coach_id === c.id),
-            })),
-          ].map((person) => (
-            <li key={person.id} className="rounded-lg border border-gray-200 p-3">
-              <div className="flex items-start justify-between gap-2">
-                <p className="font-semibold text-gray-900">
-                  {person.label}{' '}
-                  <span className="font-normal text-gray-700">
-                    · {person.names.length} {person.names.length === 1 ? 'name' : 'names'}
-                  </span>
-                </p>
-                <button onClick={() => copyLink(person.id, person.path)} className="inline-flex flex-shrink-0 items-center gap-1 rounded-md border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-800 hover:bg-gray-50">
-                  {copied === person.id ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
-                  {copied === person.id ? 'Copied' : 'Copy link'}
-                </button>
-              </div>
-              {person.names.length > 0 && (
-                <p className="mt-1 text-sm text-gray-800">{person.names.map((r) => r.shirt_name).join(' · ')}</p>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl bg-white shadow-sm">
+      <section aria-labelledby="hmb-list-title">
+      <h3 id="hmb-list-title" className="mb-2 text-xl font-bold text-gray-900">Shirt list</h3>
+      <div className="overflow-x-auto rounded-xl border border-gray-200 bg-white shadow-sm">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50 text-gray-800">
             <tr>
@@ -703,7 +757,7 @@ const HaveMyBackAdmin = () => {
             {paid.map((r) => {
               const isEditing = editing?.id === r.id;
               return (
-                <tr key={r.id} className={!r.player_id && !r.coach_id ? 'bg-yellow-50' : undefined}>
+                <tr key={r.id} id={`shirt-row-${r.id}`} className={!r.player_id && !r.coach_id ? 'bg-yellow-50' : undefined}>
                   <td className="px-4 py-3 font-semibold text-gray-900">
                     {isEditing ? (
                       <input aria-label="Name on shirt" maxLength={HMB_SHIRT_NAME_MAX} value={editing.shirtName} onChange={(e) => setEditing({ ...editing, shirtName: e.target.value })} className={inputClass} />
@@ -768,6 +822,27 @@ const HaveMyBackAdmin = () => {
           </tbody>
         </table>
       </div>
+      </section>
+      <AnimatePresence>
+        {openStats && (
+          <PersonDrawer
+            key={openStats.person.id}
+            s={openStats}
+            goal={openStats.person.id === UNASSIGNED_ID ? null : shareOfGoal}
+            copied={copied === openStats.person.id}
+            busy={busy}
+            onCopy={() => openStats.person.path && copyLink(openStats.person.id, openStats.person.path)}
+            onClose={() => openPerson(null)}
+            onEdit={(r) => {
+              openPerson(null);
+              setError('');
+              setEditing({ id: r.id, shirtName: r.shirt_name ?? '', playerId: r.player_id ?? r.coach_id ?? UNASSIGNED });
+              setTimeout(() => document.getElementById(`shirt-row-${r.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350);
+            }}
+            renderOrder={(id) => renderOrder(id)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 };
