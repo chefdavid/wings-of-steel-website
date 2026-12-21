@@ -194,7 +194,9 @@ async function sendCarDecalEmails(donation) {
   }
 
   // 2. The team.
-  const teamEmails = [...new Set([...ADMIN_EMAILS, ...listFromEnv(process.env.DECAL_NOTIFY_EMAILS)].map((e) => e.toLowerCase()))];
+  // Kristi is not copied on decal sales either (David, 2026-12-20).
+  const teamEmails = [...new Set([...ADMIN_EMAILS, ...listFromEnv(process.env.DECAL_NOTIFY_EMAILS)].map((e) => e.toLowerCase()))]
+    .filter((e) => e !== 'kristigonzales1977@yahoo.com');
   try {
     await sendResendEmail({
       to: teamEmails,
@@ -377,7 +379,10 @@ async function sendAdminNotification(donation) {
       },
       body: JSON.stringify({
         from: fromEmail,
-        to: ADMIN_EMAILS,
+        // Kristi is not copied on Have My Back sales (David, 2026-12-20).
+        to: eventTag === HAVE_MY_BACK_TAG
+          ? ADMIN_EMAILS.filter((e) => e.toLowerCase() !== 'kristigonzales1977@yahoo.com')
+          : ADMIN_EMAILS,
         subject: `💰 New ${eventSource}: ${amount} from ${donorName}`,
         html: adminEmailHtml,
       }),
