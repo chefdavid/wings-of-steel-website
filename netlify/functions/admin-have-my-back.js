@@ -6,7 +6,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // POST { action: 'edit', backingId, shirtName, personId }
 //        changes the printed name and/or who one shirt is for.
 // POST { action: 'offline', tier, shirtName, supporterName, email, phone,
-//        amount, paidBy, checkNumber, receivedOn, personId | personIds }
+//        amount, paidBy, checkNumber, receivedOn, handedTo, enteredBy, personId | personIds }
 //        adds a paper form (cash or check) as a paid supporter. personIds
 //        backs several people with one payment (one shirt each).
 //
@@ -159,9 +159,15 @@ export const handler = async (event) => {
       const method = clean(payload.paidBy, 20).toLowerCase() || 'cash';
       const checkNumber = clean(payload.checkNumber, 30);
       const receivedOn = /^\d{4}-\d{2}-\d{2}$/.test(payload.receivedOn || '') ? payload.receivedOn : '';
+      const handedTo = clean(payload.handedTo, 80);
+      if (!handedTo) return json(400, { error: 'Enter who the money was handed to.' });
       const { data: donation, error } = await supabase
         .from('donations')
         .insert({
+          handed_to: handedTo,
+          entered_by: clean(payload.enteredBy, 120) || null,
+          entered_at: new Date().toISOString(),
+          entered_from: clean(event.headers?.['x-nf-client-connection-ip'] || event.headers?.['x-forwarded-for'] || '', 60) || null,
           ...(receivedOn ? { created_at: `${receivedOn}T12:00:00Z` } : {}),
           donor_name: supporterName,
           donor_email: clean(payload.email, 200).toLowerCase(),
