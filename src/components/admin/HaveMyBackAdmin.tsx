@@ -38,6 +38,7 @@ interface Row {
   amount: number;
   payment_status: string;
   stripe_payment_intent_id: string | null;
+  handed_to: string | null;
   message: string | null;
   player_id: string | null;
   player_name: string | null;
@@ -46,7 +47,7 @@ interface Row {
 }
 
 const COLUMNS =
-  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, message, player_name, supporter_tier, shirt_name';
+  'id, created_at, donor_name, donor_email, donor_phone, amount, payment_status, stripe_payment_intent_id, handed_to, message, player_name, supporter_tier, shirt_name';
 const PASSCODE_KEY = 'wos-sponsors-passcode';
 
 const UNASSIGNED = '';
@@ -54,6 +55,7 @@ const today = () => new Date().toLocaleDateString('en-CA');
 const EMPTY_OFFLINE = {
   playerIds: [UNASSIGNED] as string[],
   checkNumber: '',
+  handedTo: '',
   receivedOn: today(),
   tier: 'individual' as SupporterTier,
   shirtName: '',
@@ -144,6 +146,12 @@ const HaveMyBackAdmin = () => {
     return { tier: t, count: mine.length, total: mine.reduce((sum, r) => sum + Number(r.amount), 0) };
   });
   const paperForms = payments.filter((r) => !r.stripe_payment_intent_id).length;
+  // Cash and checks, by who holds them.
+  const heldBy = [...payments.filter((r) => !r.stripe_payment_intent_id).reduce((m, r) => {
+    const who = r.handed_to || 'Not recorded';
+    m.set(who, (m.get(who) || 0) + Number(r.amount));
+    return m;
+  }, new Map<string, number>())];
   const noSupporters =
     players.filter((p) => !paid.some((r) => r.player_id === p.id)).length +
     coaches.filter((c) => !paid.some((r) => r.coach_id === c.id)).length;
@@ -200,10 +208,12 @@ const HaveMyBackAdmin = () => {
     if (!shirtName) return setError('Enter the name to print on the shirt.');
     if (!offline.supporterName.trim()) return setError("Enter the supporter's name.");
     if (!(amount > 0)) return setError('Enter the amount received.');
+    if (!offline.handedTo.trim()) return setError('Enter who the money was handed to.');
     const saved = await send({
       action: 'offline',
       personIds: offline.tier === 'all' ? [UNASSIGNED] : offline.playerIds,
       checkNumber: offline.checkNumber.trim(),
+      handedTo: offline.handedTo.trim(),
       receivedOn: offline.receivedOn,
       tier: offline.tier,
       shirtName,
@@ -227,7 +237,7 @@ const HaveMyBackAdmin = () => {
   const exportCsv = () => {
     const sorted = [...paid].sort((a, b) => playerLabel(a).localeCompare(playerLabel(b), 'en', { numeric: true }));
     const lines = [
-      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Date'].map(csvCell).join(','),
+      ['Player or coach', 'Name on shirt', 'Level', 'Amount', 'Supporter', 'Email', 'Phone', 'Paid by', 'Handed to', 'Date'].map(csvCell).join(','),
       ...sorted.map((r) =>
         [
           playerLabel(r),
@@ -238,6 +248,7 @@ const HaveMyBackAdmin = () => {
           r.donor_email,
           r.donor_phone,
           r.stripe_payment_intent_id ? 'Card (website)' : r.message || 'Paper form',
+          r.handed_to,
           new Date(r.created_at).toLocaleDateString('en-US'),
         ]
           .map(csvCell)
@@ -412,6 +423,13 @@ const HaveMyBackAdmin = () => {
             </div>
           )}
           <div>
+            <label htmlFor="hmba-handed" className={labelClass}>Handed to (who has the money now)</label>
+            <input id="hmba-handed" required maxLength={80} list="hmba-handed-list" value={offline.handedTo} onChange={(e) => setOffline({ ...offline, handedTo: e.target.value })} className={inputClass} />
+            <datalist id="hmba-handed-list">
+              {[...new Set(rows.map((r) => r.handed_to).filter(Boolean))].map((n) => <option key={n} value={n as string} />)}
+            </datalist>
+          </div>
+          <div>
             <label htmlFor="hmba-date" className={labelClass}>Date received</label>
             <input id="hmba-date" type="date" required max={today()} value={offline.receivedOn} onChange={(e) => setOffline({ ...offline, receivedOn: e.target.value })} className={inputClass} />
           </div>
@@ -475,6 +493,12 @@ const HaveMyBackAdmin = () => {
               ))}
             </tbody>
           </table>
+          {heldBy.length > 0 && (
+            <p className="mt-3 text-sm text-gray-800">
+              <span className="font-semibold">Cash and checks held by:</span>{' '}
+              {heldBy.map(([who, total]) => `${who} ${money(total)}`).join(' · ')}
+            </p>
+          )}
           <p className="mt-2 text-xs text-gray-600">Money includes any extra gift added at checkout.</p>
         </div>
       )}
@@ -570,7 +594,8 @@ const HaveMyBackAdmin = () => {
                   <td className="px-4 py-3 text-gray-800">
                     {money(r.share)}
                     {r.shirts > 1 && <span className="block text-xs text-gray-600">of {money(r.amount)} for {r.shirts} shirts</span>}
-                    <span className="block text-xs text-gray-600">{r.stripe_payment_intent_id ? 'Card' : 'Paper form'}</span>
+                    <span className="block text-xs text-gray-600">{r.stripe_payment_intent_id ? 'Card' : r.message?.replace('Paper form, paid by ', '') || 'Paper form'}</span>
+                    {r.handed_to && <span className="block text-xs text-gray-600">Handed to {r.handed_to}</span>}
                   </td>
                   <td className="px-4 py-3 text-gray-800">
                     {r.donor_name}
