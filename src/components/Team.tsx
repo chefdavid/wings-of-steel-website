@@ -1,5 +1,5 @@
 import { motion, AnimatePresence } from 'framer-motion';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { FaTimes, FaHockeyPuck, FaBirthdayCake, FaHeart } from 'react-icons/fa';
 import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
@@ -22,6 +22,8 @@ import { HMB_EVENT_KEY, HMB_TIERS, hmbCoachLink, hmbHimHer, hmbIsClosed, hmbPlay
 import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../data/carDecals';
 import { playerPath } from '../utils/playerSlug';
 import CardShare, { SITE } from './CardShare';
+import GameChip from './GameChip';
+import { computeGame, emptyGame } from '../utils/hmbGame';
 
 // Words and link for the share buttons on a card. While Have My Back is open
 // the share asks for a name on the shirt; otherwise it just introduces them.
@@ -55,7 +57,12 @@ const Team = () => {
     !decalsLoading &&
     (isEventVisible(HMB_EVENT_KEY) || isDevPreview());
   const hmbOpen = hmbOn && !hmbIsClosed();
-  const { forPlayer: backersFor } = useHaveMyBackSupporters(hmbOn);
+  const { forPlayer: backersFor, supporters: allBackers } = useHaveMyBackSupporters(hmbOn);
+  // Who is trending this week, and badge progress, from the same paid names.
+  const game = useMemo(
+    () => computeGame(allBackers.flatMap((b) => (b.player_id || b.coach_id ? [{ personId: (b.player_id || b.coach_id) as string, created_at: b.created_at }] : []))),
+    [allBackers]
+  );
 
   // Player cards on a phone are about 165px wide, which puts the stat table on
   // the back at 6px type. So on touch devices a tap does not flip the small
@@ -218,6 +225,7 @@ const Team = () => {
                   <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
                   </>
                 )}
+                {hmbOpen && <GameChip first={player.first_name} game={game.byPerson[player.id] ?? emptyGame()} className="mt-2" />}
                 <CardShare
                   name={player.first_name}
                   url={`${SITE}${playerPath(player)}`}
@@ -314,6 +322,7 @@ const Team = () => {
                   <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
                   </>
                 )}
+                {hmbOpen && coach.id && <GameChip first={coach.first_name} game={game.byPerson[coach.id] ?? emptyGame()} className="mt-2" />}
                 <CardShare
                   name={`Coach ${coach.first_name}`}
                   url={coach.id ? `${SITE}${hmbCoachLink(coach.id)}` : SITE}

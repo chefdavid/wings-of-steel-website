@@ -4,6 +4,8 @@ import { motion } from 'framer-motion'
 import { AlertTriangle, Car, Check, CheckCircle, CreditCard, Heart, Loader, Lock, Share2, Trophy } from 'lucide-react'
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js'
 import DonationProgressBar from '../components/DonationProgressBar'
+import TrendingBoard, { type BoardPerson } from '../components/TrendingBoard'
+import { computeGame } from '../utils/hmbGame'
 import type { Stripe } from '@stripe/stripe-js'
 import { stripeService } from '../services/stripe'
 import { trackEvent } from '../utils/analytics'
@@ -183,12 +185,14 @@ function PickCard({
   label,
   caption,
   onToggle,
+  trending,
   children,
 }: {
   active: boolean
   label: string
   caption: string
   onToggle: () => void
+  trending?: boolean
   children: React.ReactNode
 }) {
   return (
@@ -201,6 +205,11 @@ function PickCard({
       >
         {children}
       </div>
+      {trending && (
+        <span className="absolute -left-1.5 -top-1.5 z-10 rounded-full bg-orange-500 px-2.5 py-1 text-xs font-extrabold text-white shadow-lg ring-2 ring-white">
+          🔥 Trending
+        </span>
+      )}
       {active && (
         <span className="absolute -right-1.5 -top-1.5 flex h-8 w-8 items-center justify-center rounded-full border-2 border-white bg-green-600 text-white shadow">
           <Check size={18} strokeWidth={3} aria-hidden="true" />
@@ -253,7 +262,7 @@ const HaveMyBack = () => {
   const [players, setPlayers] = useState<PlayerWithTeams[]>([])
   const [playersLoading, setPlayersLoading] = useState(true)
   const [coaches, setCoaches] = useState<CoachWithTeams[]>([])
-  const { forPlayer } = useHaveMyBackSupporters()
+  const { forPlayer, supporters: allSupporters } = useHaveMyBackSupporters()
   // The same heart counts the roster cards on the home page show.
   const hearts = useSupporters()
 
@@ -373,6 +382,28 @@ const HaveMyBack = () => {
     } else {
       setPicks((current) => (current.includes(key) ? current.filter((k) => k !== key) : [...current, key]))
     }
+    setFormError('')
+  }
+
+  // Trending this week and badge progress, from the paid names.
+  const game = useMemo(
+    () => computeGame(allSupporters.flatMap((b) => (b.player_id || b.coach_id ? [{ personId: (b.player_id || b.coach_id) as string, created_at: b.created_at }] : []))),
+    [allSupporters]
+  )
+  const boardPeople: BoardPerson[] = useMemo(
+    () => [
+      // Two players can share a first name: add the last initial so chips tell them apart.
+      ...players.map((p) => {
+        const dup = players.filter((o) => firstNameOf(o) === firstNameOf(p)).length > 1
+        return { key: `p:${p.id}`, id: p.id, first: dup && p.last_name ? `${firstNameOf(p)} ${p.last_name.charAt(0)}.` : firstNameOf(p), full: fullNameOf(p) }
+      }),
+      ...coaches.map((c) => ({ key: `c:${c.id}`, id: c.id, first: `Coach ${c.first_name || c.name}`, full: `Coach ${coachNameOf(c)}` })),
+    ],
+    [players, coaches]
+  )
+  const pickOne = (key: string) => {
+    if (wholeTeam) return
+    setPicks((current) => (current.includes(key) ? current : [...current, key]))
     setFormError('')
   }
 
@@ -683,6 +714,7 @@ const HaveMyBack = () => {
                   <p className="mb-4 rounded-lg border-2 border-yellow-500 bg-yellow-50 p-3 text-base font-bold text-gray-900">
                     Tap your card or cards, then scroll down to continue ↓
                   </p>
+                  {!playersLoading && boardPeople.length > 0 && <TrendingBoard people={boardPeople} game={game} onPick={pickOne} />}
                   {playersLoading ? (
                     <p className="text-gray-600">Loading the roster</p>
                   ) : (
@@ -696,6 +728,7 @@ const HaveMyBack = () => {
                             label={`Back ${fullNameOf(p)}`}
                             caption={firstNameOf(p)}
                             onToggle={() => togglePick(`p:${p.id}`)}
+                            trending={game.byPerson[p.id]?.trending}
                           >
                             <PlayerCardFront player={p} supporters={hearts.players[p.id]?.count} />
                           </PickCard>
@@ -712,6 +745,7 @@ const HaveMyBack = () => {
                                 label={`Back Coach ${coachNameOf(c)}`}
                                 caption={`Coach ${c.first_name || c.name}`}
                                 onToggle={() => togglePick(`c:${c.id}`)}
+                                trending={game.byPerson[c.id]?.trending}
                               >
                                 <CoachCardFront coach={c} supporters={hearts.coaches[c.id]?.count} />
                               </PickCard>

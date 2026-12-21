@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, Copy, Download, FileText, Mail, MessageSquare, Pencil, Plus, RefreshCw, X } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
 import { playerPath } from '../../utils/playerSlug';
+import { computeGame, MILESTONES } from '../../utils/hmbGame';
 import { getTeamCoaches, getTeamPlayers } from '../../utils/teamQueries';
 import type { CoachWithTeams, PlayerWithTeams } from '../../types/database';
 import {
@@ -91,10 +92,10 @@ type Sort = { key: string; dir: 'asc' | 'desc' };
 const DEFAULT_SORT: Record<'orders' | 'shirts' | 'people', Sort> = {
   orders: { key: 'date', dir: 'desc' },
   shirts: { key: 'date', dir: 'desc' },
-  people: { key: 'names', dir: 'asc' },
+  people: { key: 'names', dir: 'desc' },
 };
 // Columns that read best biggest or newest first when first clicked.
-const DESC_FIRST = ['date', 'amount', 'paid', 'money'];
+const DESC_FIRST = ['date', 'amount', 'paid', 'money', 'week', 'names'];
 const compare = (a: string | number, b: string | number) =>
   typeof a === 'number' && typeof b === 'number'
     ? a - b
@@ -518,11 +519,13 @@ const HaveMyBackAdmin = () => {
   };
   const orders = sortItems([...orderMap.values()], orderGet);
   const filteredMoney = orders.reduce((sum, o) => sum + (o[0].payment_status === 'succeeded' ? Number(o[0].amount) : 0), 0);
+  // Trending and badges: the same rules the public page uses.
+  const game = computeGame(paid.flatMap((r) => (r.player_id || r.coach_id ? [{ personId: (r.player_id || r.coach_id) as string, created_at: r.created_at }] : [])));
   const peopleList = [
     ...players.map((p) => ({ id: p.id, label: `${p.jersey_number ? `#${p.jersey_number} ` : ''}${playerName(p)}`, path: hmbPlayerLink(p.id), names: paid.filter((r) => r.player_id === p.id) })),
     ...coaches.map((c) => ({ id: c.id, label: coachName(c), path: hmbCoachLink(c.id), names: paid.filter((r) => r.coach_id === c.id) })),
   ].map((x) => ({ ...x, money: x.names.reduce((sum, r) => sum + r.share, 0) }));
-  const people = sortItems(peopleList, (x) => ({ name: x.label, names: x.names.length, money: x.money } as Record<string, string | number>)[sort.key] ?? x.label);
+  const people = sortItems(peopleList, (x) => ({ name: x.label, names: x.names.length, money: x.money, week: game.byPerson[x.id]?.week ?? 0 } as Record<string, string | number>)[sort.key] ?? x.label);
   const [personDetail, setPersonDetail] = useState<string | null>(null);
   const renderPerson = (id: string) => {
     const player = players.find((x) => x.id === id);
@@ -605,6 +608,19 @@ const HaveMyBackAdmin = () => {
       </div>
     );
   };
+  // --- Trending and badges (the same rules the public page uses) ---
+  const hot = peopleList
+    .map((x) => ({ ...x, g: game.byPerson[x.id] }))
+    .filter((x) => x.g && x.g.week > 0)
+    .sort((a, b) => b.g.week - a.g.week || b.g.total - a.g.total)
+    .slice(0, 5);
+  const topWeek = Math.max(1, ...hot.map((x) => x.g.week));
+  const recent = [...paid].sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 8);
+  const nearMilestone = peopleList
+    .map((x) => ({ ...x, g: game.byPerson[x.id] }))
+    .filter((x) => x.g && x.g.next && x.g.toNext <= 2)
+    .sort((a, b) => a.g.toNext - b.g.toNext || b.g.total - a.g.total)
+    .slice(0, 4);
   // --- Insights ---
   const sliceOf = (label: string, color: string, orders: Row[], shirts?: Row[]): Slice => ({
     label,
@@ -916,6 +932,73 @@ const HaveMyBackAdmin = () => {
             <span className="h-6 w-1.5 rounded bg-steel-blue" aria-hidden="true" />
             Insights
           </h3>
+          <section className="overflow-hidden rounded-2xl bg-white shadow-lg ring-1 ring-black/5">
+            <div className="bg-gradient-to-r from-orange-500 to-yellow-400 px-5 py-3">
+              <h3 className="font-sport text-2xl tracking-wide text-white drop-shadow">🔥 Trending this week</h3>
+            </div>
+            <div className="grid gap-6 p-5 lg:grid-cols-3">
+              <div className="lg:col-span-2">
+                {hot.length === 0 ? (
+                  <p className="text-sm text-gray-700">No new names in the last 7 days.</p>
+                ) : (
+                  <ol className="space-y-2">
+                    {hot.map((x, i) => {
+                      const delta = x.g.week - x.g.prevWeek;
+                      return (
+                        <li key={x.id}>
+                          <button onClick={() => { setPersonDetail(x.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="grid w-full grid-cols-[2rem_1fr_auto] items-center gap-3 rounded-lg px-1 py-1 text-left hover:bg-orange-50">
+                            <span className={`flex h-8 w-8 items-center justify-center rounded-full font-sport text-lg text-white ${x.g.trending ? 'bg-orange-500' : 'bg-gray-400'}`}>{i + 1}</span>
+                            <span className="min-w-0">
+                              <span className="block truncate font-semibold text-gray-900">
+                                {x.label} {x.g.trending && <span title="Trending">🔥</span>} {x.g.badge && <span title={x.g.badge.label}>{x.g.badge.emoji}</span>}
+                              </span>
+                              <span className="mt-1 block h-2.5 overflow-hidden rounded-full bg-orange-100">
+                                <span className="block h-full rounded-full bg-gradient-to-r from-orange-500 to-yellow-400" style={{ width: `${(x.g.week / topWeek) * 100}%` }} />
+                              </span>
+                            </span>
+                            <span className="text-right text-sm">
+                              <strong className="text-gray-900">+{x.g.week}</strong> <span className="text-gray-700">this week</span>
+                              <span className={`block text-xs font-semibold ${delta > 0 ? 'text-green-700' : delta < 0 ? 'text-red-700' : 'text-gray-600'}`}>
+                                {delta > 0 ? `▲ ${delta} vs last week` : delta < 0 ? `▼ ${-delta} vs last week` : 'same as last week'}
+                              </span>
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+                {nearMilestone.length > 0 && (
+                  <div className="mt-5">
+                    <h4 className="mb-2 text-sm font-bold text-gray-900">So close to a badge</h4>
+                    <ul className="flex flex-wrap gap-2">
+                      {nearMilestone.map((x) => (
+                        <li key={x.id} className="rounded-full bg-yellow-100 px-3 py-1 text-xs font-semibold text-yellow-900">
+                          {x.label}: {x.g.toNext} more for {x.g.next?.emoji} {x.g.next?.label}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <p className="mt-4 text-xs text-gray-600">
+                  Badges: {MILESTONES.map((m) => `${m.emoji} ${m.label} (${m.at}+)`).join(' · ')}. Trending = the top 3 with 2 or more new names in 7 days. Same rules as the public page.
+                </p>
+              </div>
+              <div>
+                <h4 className="mb-2 text-sm font-bold text-gray-900">Latest names</h4>
+                <ul className="space-y-1.5">
+                  {recent.map((r) => (
+                    <li key={r.id} className="rounded-lg bg-gray-50 px-3 py-2 text-sm">
+                      <span className="font-semibold text-gray-900">{r.shirt_name}</span>
+                      <span className="text-gray-700"> → {playerLabel(r)}</span>
+                      <span className="block text-xs text-gray-600">{money(r.share)} · {new Date(r.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+
           <div className="grid gap-6 lg:grid-cols-2">
             <Split title="Personal vs business" slices={audienceSlices} note="Business = the Business level or a company name on the order. Whole team = the $500 level." />
             <Split title="Level mix" slices={levelSlices} />
@@ -1247,6 +1330,8 @@ const HaveMyBackAdmin = () => {
                 <SortTh label="Player or coach" k="name" sort={sort} onSort={onSort} />
                 <SortTh label="Names" k="names" sort={sort} onSort={onSort} />
                 <SortTh label="Money" k="money" sort={sort} onSort={onSort} />
+                <SortTh label="This week" k="week" sort={sort} onSort={onSort} />
+                <th className="px-4 py-3 font-semibold">Badge</th>
                 <th className="px-4 py-3 font-semibold">Names on the shirt</th>
                 <th className="px-4 py-3"><span className="sr-only">Actions</span></th>
               </tr>
@@ -1261,6 +1346,13 @@ const HaveMyBackAdmin = () => {
                   </td>
                   <td className="px-4 py-3 text-gray-900">{person.names.length}</td>
                   <td className="px-4 py-3 text-gray-900">{money(person.money)}</td>
+                  <td className="px-4 py-3 text-gray-900">
+                    {(game.byPerson[person.id]?.week ?? 0) > 0 ? `+${game.byPerson[person.id].week}` : '–'}
+                    {game.byPerson[person.id]?.trending && <span title="Trending"> 🔥</span>}
+                  </td>
+                  <td className="whitespace-nowrap px-4 py-3 text-gray-800">
+                    {game.byPerson[person.id]?.badge ? `${game.byPerson[person.id].badge?.emoji} ${game.byPerson[person.id].badge?.label}` : '–'}
+                  </td>
                   <td className="px-4 py-3 text-gray-800">{person.names.map((r) => r.shirt_name).join(' · ') || <span className="text-gray-500">No names yet</span>}</td>
                   <td className="px-4 py-3 text-right">
                     <span className="inline-flex gap-1">
