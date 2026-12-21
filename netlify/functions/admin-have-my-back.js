@@ -6,8 +6,9 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 // POST { action: 'edit', backingId, shirtName, personId }
 //        changes the printed name and/or who one shirt is for.
 // POST { action: 'offline', tier, shirtName, supporterName, email, phone,
-//        amount, paidBy, personId }
-//        adds a paper form (cash or check) as a paid supporter.
+//        amount, paidBy, checkNumber, receivedOn, personId | personIds }
+//        adds a paper form (cash or check) as a paid supporter. personIds
+//        backs several people with one payment (one shirt each).
 //
 // have_my_back_backings has no public write policy, so these go through here
 // with the service-role key. The admin login lets anyone in, so every call
@@ -116,8 +117,18 @@ export const handler = async (event) => {
     if (shirtName.length > SHIRT_NAME_MAX) {
       return json(400, { error: `The name on the shirt can be up to ${SHIRT_NAME_MAX} characters.` });
     }
-    const person = await findPerson(supabase, payload.personId || '');
-    if (!person) return json(400, { error: 'That player or coach was not found. Choose again.' });
+    // The edit action sends one person; an offline order may send several.
+    const personIds = payload.action === 'offline' && Array.isArray(payload.personIds) && payload.personIds.length
+      ? [...new Set(payload.personIds.map((id) => id || ''))]
+      : [payload.personId || ''];
+    if (personIds.length > 40) return json(400, { error: 'Choose up to 40 people in one order.' });
+    const people = [];
+    for (const id of personIds) {
+      const found = await findPerson(supabase, id);
+      if (!found) return json(400, { error: 'That player or coach was not found. Choose again.' });
+      people.push(found);
+    }
+    const person = people[0];
 
     if (payload.action === 'edit') {
       if (!isUuid(payload.backingId)) return json(400, { error: 'That shirt was not found.' });
@@ -145,9 +156,13 @@ export const handler = async (event) => {
       if (!supporterName) return json(400, { error: "Enter the supporter's name." });
       if (!(amount > 0) || amount > 100000) return json(400, { error: 'Enter the amount received.' });
       if (!TIERS.includes(payload.tier)) return json(400, { error: 'Choose a supporter level.' });
+      const method = clean(payload.paidBy, 20).toLowerCase() || 'cash';
+      const checkNumber = clean(payload.checkNumber, 30);
+      const receivedOn = /^\d{4}-\d{2}-\d{2}$/.test(payload.receivedOn || '') ? payload.receivedOn : '';
       const { data: donation, error } = await supabase
         .from('donations')
         .insert({
+          ...(receivedOn ? { created_at: `${receivedOn}T12:00:00Z` } : {}),
           donor_name: supporterName,
           donor_email: clean(payload.email, 200).toLowerCase(),
           donor_phone: clean(payload.phone, 40) || null,
@@ -156,7 +171,7 @@ export const handler = async (event) => {
           donation_type: 'one-time',
           payment_status: 'succeeded',
           event_tag: EVENT_TAG,
-          message: `Paper form, paid by ${clean(payload.paidBy, 20).toLowerCase() || 'cash'}`,
+          message: `Paper form, paid by ${method}${method === 'check' && checkNumber ? ` #${checkNumber}` : ''}`,
           supporter_tier: payload.tier,
           shirt_name: shirtName,
           show_on_site: true,
@@ -166,7 +181,7 @@ export const handler = async (event) => {
       if (error) throw error;
       // The $500 level goes on every active youth player's and every coach's
       // shirt, the same list have-my-back-checkout uses.
-      let rows = [{ donation_id: donation.id, ...person }];
+      let rows = people.map((who) => ({ donation_id: donation.id, ...who }));
       if (payload.tier === 'all') {
         const { data: roster, error: rosterError } = await supabase
           .from('player_team_details')
