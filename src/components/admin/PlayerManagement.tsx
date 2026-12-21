@@ -8,6 +8,7 @@ import LayoutToggle, { type LayoutType } from './LayoutToggle';
 import { calculateAge, toInputDate, getTenureDisplay } from '../../utils/dateUtils';
 import { handlePhoneChange } from '../../utils/phoneUtils';
 import { getAvatarUrl } from '../../utils/avatar';
+import { cleanInstagram } from '../../utils/instagram';
 import {
   deleteAdminPlayer,
   insertAdminPlayer,
@@ -34,6 +35,7 @@ const PlayerManagement = () => {
     position: '',
     bio: '',
     hometown: '',
+    instagram: '',
     image_url: '',
     jersey_number: '',
     tags: [''],
@@ -100,6 +102,7 @@ const PlayerManagement = () => {
         position: formData.position,
         bio: formData.bio,
         hometown: formData.hometown.trim() || null,
+        instagram: cleanInstagram(formData.instagram) || null,
         image_url: formData.image_url || '',
         jersey_number: parseInt(formData.jersey_number),
         tags: filteredTags,
@@ -156,6 +159,7 @@ const PlayerManagement = () => {
       position: player.position,
       bio: player.bio,
       hometown: player.hometown || '',
+      instagram: player.instagram || '',
       image_url: player.image_url || '',
       jersey_number: player.jersey_number.toString(),
       tags: player.tags && player.tags.length > 0 ? player.tags : [''],
@@ -191,6 +195,7 @@ const PlayerManagement = () => {
       position: '',
       bio: '',
       hometown: '',
+      instagram: '',
       image_url: '',
       jersey_number: '',
       tags: [''],
@@ -916,6 +921,23 @@ const PlayerManagement = () => {
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-steel-blue focus:border-transparent outline-none"
                     />
                     <p className="mt-1 text-xs text-gray-700">Where they came from. Staff only.</p>
+                  </div>
+
+                  {/* Public: shown as an Instagram logo on the roster card. */}
+                  <div>
+                    <label className="block text-sm font-medium text-gray-700 mb-2">
+                      Instagram
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.instagram}
+                      onChange={(e) => setFormData({ ...formData, instagram: e.target.value })}
+                      placeholder="colin_wiederholt07"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:ring-2 focus:ring-steel-blue focus:border-transparent outline-none"
+                    />
+                    <p className="mt-1 text-xs text-gray-700">
+                      The @name or profile link. Public: it shows as an Instagram logo on this player's card. Leave blank for none.
+                    </p>
                   </div>
                 </div>
 

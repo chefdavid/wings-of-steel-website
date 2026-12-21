@@ -23,6 +23,7 @@ import { DECAL_EVENT_KEY, DECAL_PRICE, decalLinkFor, decalsAreClosed } from '../
 import { playerPath } from '../utils/playerSlug';
 import CardShare, { SITE } from './CardShare';
 import GameChip from './GameChip';
+import InstagramLink from './InstagramLink';
 import { computeGame, emptyGame } from '../utils/hmbGame';
 
 // Words and link for the share buttons on a card. While Have My Back is open
@@ -225,6 +226,7 @@ const Team = () => {
                   <p className="mt-1 text-center text-[11px] leading-tight opacity-80">Your name on their shirt, from ${HMB_TIERS[0].amount}</p>
                   </>
                 )}
+                {player.instagram && <div className="mt-2 flex justify-center"><InstagramLink handle={player.instagram} name={`${player.first_name} ${player.last_name}`.trim()} /></div>}
                 {hmbOpen && <GameChip first={player.first_name} game={game.byPerson[player.id] ?? emptyGame()} className="mt-2" />}
                 <CardShare
                   name={player.first_name}
@@ -387,6 +389,7 @@ const Team = () => {
               {hmbOpen && (
                 <p className="w-full text-center text-sm font-semibold text-white">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
               )}
+              {zoomedPlayer.instagram && <InstagramLink handle={zoomedPlayer.instagram} name={`${zoomedPlayer.first_name} ${zoomedPlayer.last_name}`.trim()} className="mx-auto" />}
               <CardShare name={zoomedPlayer.first_name} url={`${SITE}${playerPath(zoomedPlayer)}`} text={shareText(zoomedPlayer.first_name, hmbOpen)} className="w-full text-white" />
               {hmbOpen ? (
                 <Link
@@ -566,6 +569,7 @@ const Team = () => {
                       {hmbOpen && (
                         <p className="mt-4 text-sm font-semibold">${HMB_TIERS[0].amount} puts your name on the back of their Nationals T-shirt.</p>
                       )}
+                      {selectedPlayer.instagram && <InstagramLink handle={selectedPlayer.instagram} name={`${selectedPlayer.first_name} ${selectedPlayer.last_name}`.trim()} className="mt-4" />}
                       <CardShare name={selectedPlayer.first_name} url={`${SITE}${playerPath(selectedPlayer)}`} text={shareText(selectedPlayer.first_name, hmbOpen)} className="mt-4 justify-start text-white" />
                       {hmbOpen ? (
                         <Link

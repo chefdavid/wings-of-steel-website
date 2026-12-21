@@ -1,3 +1,4 @@
+import InstagramLink from '../components/InstagramLink';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { FaArrowLeft, FaFacebook, FaHeart, FaLink, FaShareAlt, FaSms } from 'react-icons/fa';
@@ -92,6 +93,11 @@ function ShareRow({ player }: { player: PlayerWithTeams }) {
 
   return (
     <div className="mt-8 border-t border-white/15 pt-6">
+      {player.instagram && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 text-sm text-ice-blue">
+          Follow {player.first_name} <InstagramLink handle={player.instagram} name={`${player.first_name} ${player.last_name}`.trim()} />
+        </p>
+      )}
       <h2 className="text-base font-bold text-white">Share {player.first_name}'s page</h2>
       <p className="mt-1 text-sm text-ice-blue">Send it to family and friends. Every share helps.</p>
       <div className="mt-3 flex flex-wrap gap-2">

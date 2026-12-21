@@ -46,6 +46,8 @@ export interface Player {
   bio: string;
   /** Where they came from, free text: "Deptford, NJ". Admin-only, not on the public roster. */
   hometown?: string;
+  /** Public Instagram handle, no @. Shown on the roster card. */
+  instagram?: string | null;
   image_url?: string;
   jersey_number: number;
   tags?: string[];
