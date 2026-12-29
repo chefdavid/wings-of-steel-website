@@ -9,6 +9,10 @@ import { createClient } from '@supabase/supabase-js';
 // The honoree on a donation is free text. Gifts started from a card carry the
 // exact roster name; a name typed on the donate page is matched as well as it
 // can be (see match()) and left out when it fits nobody.
+//
+// Have My Back orders are the exception: one order can back several people, so
+// their player_name is a summary ("#20 Jack Ashby; #22 Logan Ashby"). Those are
+// counted from have_my_back_backings, which links each person by id.
 
 // Donors before this date were never told their name would be shown, so they
 // are counted but not named. The donate form has carried the notice since.
@@ -98,18 +102,22 @@ export const handler = async (event) => {
   });
 
   try {
-    const [playersRes, coachesRes, donationsRes] = await Promise.all([
+    const [playersRes, coachesRes, donationsRes, backingsRes] = await Promise.all([
       supabase.from('players').select('id, first_name, last_name'),
       supabase.from('coaches').select('id, name, first_name, last_name'),
       supabase
         .from('donations')
-        .select('donor_name, donor_email, player_name, is_anonymous, created_at, event_tag')
+        .select('id, donor_name, donor_email, player_name, is_anonymous, created_at, event_tag')
         .eq('payment_status', 'succeeded')
         .not('player_name', 'is', null)
         .neq('player_name', '')
         .order('created_at', { ascending: true }),
+      supabase
+        .from('have_my_back_backings')
+        .select('donation_id, player_id, coach_id, donations!inner(donor_name, donor_email, payment_status)')
+        .eq('donations.payment_status', 'succeeded'),
     ]);
-    const failed = playersRes.error || coachesRes.error || donationsRes.error;
+    const failed = playersRes.error || coachesRes.error || donationsRes.error || backingsRes.error;
     if (failed) throw failed;
 
     const players = playersRes.data.map(person('players'));
@@ -117,20 +125,31 @@ export const handler = async (event) => {
 
     // honoree -> donor -> display name (null = counted, not named)
     const byHonoree = new Map();
-    for (const gift of donationsRes.data) {
-      const who = match(gift.player_name, players, coaches);
-      if (!who) continue;
-      const key = `${who.kind}:${who.id}`;
+    const addDonor = (kind, id, gift, shown) => {
+      const key = `${kind}:${id}`;
       if (!byHonoree.has(key)) byHonoree.set(key, new Map());
       const donors = byHonoree.get(key);
       const donor = norm(gift.donor_email) || norm(gift.donor_name) || `gift-${donors.size}`;
+      if (!donors.has(donor) || (shown && !donors.get(donor))) donors.set(donor, shown);
+    };
+
+    const linked = new Set(backingsRes.data.map((b) => b.donation_id));
+    for (const gift of donationsRes.data) {
+      if (linked.has(gift.id)) continue; // counted by id below
+      const who = match(gift.player_name, players, coaches);
+      if (!who) continue;
       // Buying a decal with a player's number counts as supporting that player
       // (owner's call, 2026-12-14). Only the donate form tells people their name
       // will show, so buyers from other checkouts are counted but not named.
       const isGift = !gift.event_tag || gift.event_tag === 'general-donation';
       const mayName = isGift && !gift.is_anonymous && gift.created_at >= NAMES_FROM;
       const shown = mayName ? displayName(gift.donor_name) : null;
-      if (!donors.has(donor) || (shown && !donors.get(donor))) donors.set(donor, shown);
+      addDonor(who.kind, who.id, gift, shown);
+    }
+    // A shirt for "whoever needs it most" has neither id and counts for nobody.
+    for (const b of backingsRes.data) {
+      if (b.player_id) addDonor('players', b.player_id, b.donations, null);
+      else if (b.coach_id) addDonor('coaches', b.coach_id, b.donations, null);
     }
 
     const out = { players: {}, coaches: {} };
