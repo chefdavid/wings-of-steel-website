@@ -1,5 +1,5 @@
 // Service Worker for Wings of Steel
-const CACHE_NAME = 'wings-of-steel-v7'; // Increment version to force update
+const CACHE_NAME = 'wings-of-steel-v8'; // Increment version to force update
 const urlsToCache = [
   // Only cache essential static assets
   '/manifest.json',
@@ -47,11 +47,13 @@ self.addEventListener('fetch', (event) => {
   // Skip non-GET requests
   if (event.request.method !== 'GET') return;
 
-  // Skip API calls
+  // Skip API calls. Netlify functions are live data (supporter counts, admin
+  // orders): cached here, every visit showed the previous visit's answer.
   const url = new URL(event.request.url);
   if (url.hostname.includes('supabase.co') || 
       url.hostname.includes('stripe.com') ||
       url.hostname.includes('printify.com') ||
+      url.pathname.startsWith('/.netlify/') ||
       url.pathname.includes('/api/')) {
     return;
   }

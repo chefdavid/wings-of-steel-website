@@ -24,7 +24,9 @@ export function useSupporters(): SupporterMap {
 
   useEffect(() => {
     let live = true;
-    fetch('/.netlify/functions/player-supporters')
+    // ?v=2 skips copies saved by service workers older than v8, which cached
+    // this address and would show old counts one more time.
+    fetch('/.netlify/functions/player-supporters?v=2')
       .then((res) => (res.ok ? res.json() : EMPTY))
       .then((data) => {
         if (live && data?.players && data?.coaches) setSupporters(data);
