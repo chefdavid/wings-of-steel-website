@@ -28,7 +28,7 @@ export function calculateAge(birthdate: string | Date): number {
  * @returns formatted date string
  */
 export function formatDate(date: string | Date, format: 'short' | 'long' | 'numeric' = 'short'): string {
-  const dateObj = typeof date === 'string' ? new Date(date) : date;
+  const dateObj = parseLocalDate(date);
   
   if (isNaN(dateObj.getTime())) {
     return 'Invalid Date';
@@ -71,23 +71,28 @@ export function getAgeDisplay(birthdate: string): string {
   return `${age} years old (born ${formattedDate})`;
 }
 
+/** Parse a date, reading YYYY-MM-DD as that calendar day rather than midnight UTC. */
+function parseLocalDate(date: string | Date): Date {
+  if (typeof date !== 'string') return date;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : new Date(date);
+}
+
+/** Year the season containing this date began. Seasons run Sept 1 - Aug 31. */
+function seasonStartYear(date: Date): number {
+  return date.getMonth() >= 8 ? date.getFullYear() : date.getFullYear() - 1;
+}
+
 /**
- * Calculate years with team from start date
+ * How many seasons someone has been with the team, counting the current one.
+ * Joining partway through a season (say, in February) counts as that whole season.
+ * An August start is sign-up for the season about to begin, not the one ending.
  * @param startDate - ISO date string (YYYY-MM-DD) when person joined team
- * @returns years with team as number
  */
-export function calculateYearsWithTeam(startDate: string | Date): number {
-  const start = typeof startDate === 'string' ? new Date(startDate) : startDate;
-  const today = new Date();
-  
-  let years = today.getFullYear() - start.getFullYear();
-  const monthDiff = today.getMonth() - start.getMonth();
-  
-  if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < start.getDate())) {
-    years--;
-  }
-  
-  return Math.max(0, years); // Ensure no negative years
+export function calculateSeasonsWithTeam(startDate: string | Date, today: Date = new Date()): number {
+  const start = parseLocalDate(startDate);
+  const firstSeason = start.getMonth() === 7 ? start.getFullYear() : seasonStartYear(start);
+  return Math.max(1, seasonStartYear(today) - firstSeason + 1);
 }
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 21 -> "21st". */
@@ -102,7 +107,7 @@ function ordinal(n: number): string {
  * The season a player joins counts as their 1st.
  */
 export function getTeamYearOrdinal(startDate: string): string {
-  return ordinal(calculateYearsWithTeam(startDate) + 1);
+  return ordinal(calculateSeasonsWithTeam(startDate));
 }
 
 /**
@@ -117,17 +122,13 @@ export function getYearsWithTeamDisplay(startDate: string): string {
 /**
  * Get tenure display for detailed view
  * @param startDate - ISO date string when person joined team
- * @returns string like "3 years with team (since Sep 2021)"
+ * @returns string like "3 seasons with team (since Sep 1, 2024)"
  */
 export function getTenureDisplay(startDate: string): string {
-  const years = calculateYearsWithTeam(startDate);
+  const seasons = calculateSeasonsWithTeam(startDate);
   const formattedDate = formatDate(startDate, 'short');
-  
-  if (years === 0) {
-    return `1st year (since ${formattedDate})`;
-  } else if (years === 1) {
-    return `2 years with team (since ${formattedDate})`;
-  } else {
-    return `${years + 1} years with team (since ${formattedDate})`;
-  }
+
+  return seasons === 1
+    ? `1st season (since ${formattedDate})`
+    : `${seasons} seasons with team (since ${formattedDate})`;
 }

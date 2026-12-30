@@ -31,6 +31,26 @@ async function updatePlayer(supabase, id, playerData) {
   return data[0];
 }
 
+// The public roster shows the number on `player_teams`, not the one on `players`.
+// The admin form has one number box, which is the youth number; a separate adult
+// number is left alone. Someone on only one team gets that team's number updated.
+async function syncTeamJerseyNumber(supabase, playerId, jerseyNumber) {
+  const { data: teams, error } = await supabase
+    .from('player_teams')
+    .select('id, team_type, jersey_number')
+    .eq('player_id', playerId);
+  if (error) throw error;
+
+  const team = teams.find((t) => t.team_type === 'youth') || (teams.length === 1 ? teams[0] : null);
+  if (!team || team.jersey_number === jerseyNumber) return;
+
+  const { error: updateError } = await supabase
+    .from('player_teams')
+    .update({ jersey_number: jerseyNumber })
+    .eq('id', team.id);
+  if (updateError) throw updateError;
+}
+
 async function insertPlayer(supabase, playerData) {
   let { data, error } = await supabase.from('players').insert([playerData]).select();
 
@@ -124,6 +144,9 @@ export async function handleAdminPlayers(supabase, payload) {
       return { statusCode: 400, body: { error: 'Update requires id and playerData' } };
     }
     const player = await updatePlayer(supabase, id, playerData);
+    if (Number.isInteger(playerData.jersey_number)) {
+      await syncTeamJerseyNumber(supabase, id, playerData.jersey_number);
+    }
     return { statusCode: 200, body: { player } };
   }
 
