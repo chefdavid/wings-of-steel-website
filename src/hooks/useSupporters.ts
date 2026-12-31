@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
 
+/** A donor's own words to a player. */
+export interface PlayerNote {
+  text: string;
+  /** "Sue M.", or null when the donor may not be named. */
+  from: string | null;
+}
+
 /** People who have given in honor of one player or coach. */
 export interface Supporters {
   /** Distinct donors. */
   count: number;
   /** Short display names ("Sue M.") of those who may be named. */
   names: string[];
+  /** Notes left with a donation, newest first. Players only; absent when none. */
+  notes?: PlayerNote[];
 }
 
 interface SupporterMap {
@@ -24,9 +33,9 @@ export function useSupporters(): SupporterMap {
 
   useEffect(() => {
     let live = true;
-    // ?v=2 skips copies saved by service workers older than v8, which cached
-    // this address and would show old counts one more time.
-    fetch('/.netlify/functions/player-supporters?v=2')
+    // ?v= skips copies saved under the old address: v2 those cached by service
+    // workers older than v8, v3 those from before the notes were added.
+    fetch('/.netlify/functions/player-supporters?v=3')
       .then((res) => (res.ok ? res.json() : EMPTY))
       .then((data) => {
         if (live && data?.players && data?.coaches) setSupporters(data);

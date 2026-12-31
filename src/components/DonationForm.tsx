@@ -758,6 +758,12 @@ function DonationFormInner({ onSuccess, initialAmount, eventTag, embedded, honor
               className={`w-full px-4 py-3 ${inputBg} border-2 ${inputBorder} rounded-lg ${inputText} ${inputPlaceholder} focus:outline-none ${focusBorder}`}
               placeholder="Leave an encouraging message for our players..."
             />
+            {donorInfo.playerName && !/^coach\s/i.test(donorInfo.playerName) && (
+              <p className={`text-xs ${subtextColor} mt-1`}>
+                Your message will show on the player's card on this website, signed with your first name and last
+                initial, or with no name if you make this donation anonymous.
+              </p>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
