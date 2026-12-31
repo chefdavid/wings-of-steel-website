@@ -43,8 +43,8 @@ const PlayerCardBack = ({ player, seasons, supporters = 0, notes = [] }: PlayerC
   const shown = ordered.slice(-MAX_SEASON_ROWS);
   const bio = player.bio?.trim();
   const note = notes[0];
-  // A note takes two lines from the bio, which is printed in full on the player's page.
-  const bioLines = (shown.length >= 3 ? 2 : shown.length === 2 ? 3 : 4) - (note ? 2 : 0);
+  // A note takes a line from the bio, which is printed in full on the player's page.
+  const bioLines = (shown.length >= 3 ? 2 : shown.length === 2 ? 3 : 4) - (note ? 1 : 0);
 
   return (
     <div className="pb-in">
@@ -130,7 +130,7 @@ const PlayerCardBack = ({ player, seasons, supporters = 0, notes = [] }: PlayerC
       )}
 
       {/* More stat rows leave less room: cap the bio so it never runs under the footer. */}
-      {bio && bioLines > 0 && (
+      {bio && (
         <p className="pb-bio" style={{ WebkitLineClamp: bioLines, lineClamp: bioLines }}>
           {bio}
         </p>

@@ -563,6 +563,7 @@ body {
 /* The newest note a donor left, on a gold strip just above the footer. */
 .pb-note {
   margin-top: auto;
+  flex-shrink: 0;
   padding: 1.8cqw 2.6cqw;
   background: #FBE9A9;
   border-left: 1.3cqw solid var(--pc-navy);
