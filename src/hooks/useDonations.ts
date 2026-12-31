@@ -12,6 +12,8 @@ export interface Donation {
   player_name: string | null;
   is_anonymous: boolean;
   message: string | null;
+  /** false hides a donor's note from the player's card. Empty means shown. */
+  show_on_site?: boolean | null;
   stripe_payment_intent_id: string;
   stripe_subscription_id: string | null;
   payment_status: 'pending' | 'succeeded' | 'failed' | 'canceled';

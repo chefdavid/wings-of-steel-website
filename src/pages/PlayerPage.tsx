@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { FaArrowLeft, FaFacebook, FaHeart, FaLink, FaShareAlt, FaSms } from 'react-icons/fa';
 import PlayerStatsSection from '../components/PlayerStatsSection';
+import PlayerNotes from '../components/PlayerNotes';
 import { useTeamRoster, useSupporters, supporterAsk } from '../hooks';
 import { useTeam } from '../hooks/useTeam';
 import { useHaveMyBackSupporters } from '../hooks/useHaveMyBack';
@@ -309,6 +310,7 @@ export default function PlayerPage() {
           <div className="mt-6">
             <PlayerStatsSection playerId={player.id} />
           </div>
+          <PlayerNotes firstName={player.first_name.trim()} notes={supporters.players[player.id]?.notes} />
         </div>
       </section>
     </div>

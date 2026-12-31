@@ -12,6 +12,7 @@ import type { PlayerWithTeams, CoachWithTeams } from '../types/database';
 import PlayerStatsSection from './PlayerStatsSection';
 import PlayerCardFront from './PlayerCardFront';
 import PlayerCardBack from './PlayerCardBack';
+import PlayerNotes from './PlayerNotes';
 import CoachCardFront from './CoachCardFront';
 import CoachCardBack from './CoachCardBack';
 import { usePlayerSeasonTotals } from '../hooks/useStats';
@@ -198,6 +199,7 @@ const Team = () => {
                   <div aria-hidden="true" className="flip-card-back player-card rounded-card shadow-card overflow-hidden">
                     <PlayerCardBack
                       supporters={supporters.players[player.id]?.count}
+                      notes={supporters.players[player.id]?.notes}
                       player={player}
                       seasons={seasonTotals.filter((t) => t.player_id === player.id)}
                     />
@@ -361,6 +363,7 @@ const Team = () => {
             >
               <PlayerCardBack
                 supporters={supporters.players[zoomedPlayer.id]?.count}
+                notes={supporters.players[zoomedPlayer.id]?.notes}
                 player={zoomedPlayer}
                 seasons={seasonTotals.filter((t) => t.player_id === zoomedPlayer.id)}
               />
@@ -665,6 +668,7 @@ const Team = () => {
                   })()}
 
                   <PlayerStatsSection playerId={selectedPlayer.id} />
+                  <PlayerNotes firstName={selectedPlayer.first_name.trim()} notes={supporters.players[selectedPlayer.id]?.notes} />
                 </div>
               </div>
             </motion.div>

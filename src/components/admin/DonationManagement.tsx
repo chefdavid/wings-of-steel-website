@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useDonations } from '../../hooks/useDonations';
 import { Download, Search, Filter, Mail, X, CheckCircle, AlertCircle, Eye, EyeOff, Trash2, RefreshCw } from 'lucide-react';
 import { supabase } from '../../lib/supabaseClient';
+import NoteVisibility from './NoteVisibility';
 import DonationAnalysis, { RANGES, rangeBounds, type AnalysisRange } from './DonationAnalysis';
 
 const DonationManagement = () => {
@@ -611,6 +612,17 @@ const DonationManagement = () => {
                 <div>
                   <label className="text-sm font-medium text-gray-500">Message</label>
                   <p className="text-gray-900 bg-gray-50 p-3 rounded">{selectedDonation.message}</p>
+                  {isGeneral(selectedDonation) && selectedDonation.payment_status === 'succeeded' && selectedDonation.player_name && !/^coach\s/i.test(selectedDonation.player_name) && (
+                    <NoteVisibility
+                      key={selectedDonation.id}
+                      donationId={selectedDonation.id}
+                      shown={selectedDonation.show_on_site !== false}
+                      onChange={(shown) => {
+                        setSelectedDonation({ ...selectedDonation, show_on_site: shown });
+                        refetch();
+                      }}
+                    />
+                  )}
                 </div>
               )}
 

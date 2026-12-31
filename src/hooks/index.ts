@@ -7,3 +7,4 @@ export { useCurrentSeason } from './useCurrentSeason';
 export { useTournaments } from './useTournaments';
 export { usePressStories } from './usePressStories';
 export { useSupporters, supporterAsk } from './useSupporters';
+export type { PlayerNote } from './useSupporters';

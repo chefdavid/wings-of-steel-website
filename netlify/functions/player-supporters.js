@@ -1,10 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
+import { noteFrom } from '../lib/playerNotes.js';
 
 // Who has given in honor of each player and coach, for the roster cards.
 //
-// Public and read-only. It returns a head count and short display names only
-// ("Sue M."): never an email, an amount or a message. A supporter is one
-// donor, so a monthly gift counts once however many times it renews.
+// Public and read-only. It returns a head count, short display names ("Sue M.")
+// and, for players, the notes donors left them: never an email, a phone number
+// or an amount. A supporter is one donor, so a monthly gift counts once however
+// many times it renews.
+//
+// Notes (owner's ask, 2026-12-30): see netlify/lib/playerNotes.js for which
+// messages qualify. They are signed by the same rule as the names, so an
+// anonymous donor's note is shown without a name.
 //
 // The honoree on a donation is free text. Gifts started from a card carry the
 // exact roster name; a name typed on the donate page is matched as well as it
@@ -18,6 +24,7 @@ import { createClient } from '@supabase/supabase-js';
 // are counted but not named. The donate form has carried the notice since.
 const NAMES_FROM = '2026-12-15T00:00:00Z';
 const MAX_NAMES = 12;
+const MAX_NOTES = 30;
 
 const headers = {
   'Access-Control-Allow-Origin': '*',
@@ -107,7 +114,7 @@ export const handler = async (event) => {
       supabase.from('coaches').select('id, name, first_name, last_name'),
       supabase
         .from('donations')
-        .select('id, donor_name, donor_email, player_name, is_anonymous, created_at, event_tag')
+        .select('id, donor_name, donor_email, player_name, is_anonymous, created_at, event_tag, message, show_on_site, entered_by')
         .eq('payment_status', 'succeeded')
         .not('player_name', 'is', null)
         .neq('player_name', '')
@@ -133,6 +140,14 @@ export const handler = async (event) => {
       if (!donors.has(donor) || (shown && !donors.get(donor))) donors.set(donor, shown);
     };
 
+    // player id -> notes, newest first
+    const notesByPlayer = new Map();
+    const addNote = (id, text, from) => {
+      if (!notesByPlayer.has(id)) notesByPlayer.set(id, []);
+      const notes = notesByPlayer.get(id);
+      if (!notes.some((n) => n.text === text && n.from === from)) notes.unshift({ text, from });
+    };
+
     const linked = new Set(backingsRes.data.map((b) => b.donation_id));
     for (const gift of donationsRes.data) {
       if (linked.has(gift.id)) continue; // counted by id below
@@ -145,6 +160,8 @@ export const handler = async (event) => {
       const mayName = isGift && !gift.is_anonymous && gift.created_at >= NAMES_FROM;
       const shown = mayName ? displayName(gift.donor_name) : null;
       addDonor(who.kind, who.id, gift, shown);
+      const note = who.kind === 'players' ? noteFrom(gift) : null;
+      if (note) addNote(who.id, note, shown);
     }
     // A shirt for "whoever needs it most" has neither id and counts for nobody.
     for (const b of backingsRes.data) {
@@ -158,6 +175,7 @@ export const handler = async (event) => {
       const names = [...donors.values()].filter(Boolean).slice(0, MAX_NAMES);
       out[kind][id] = { count: donors.size, names };
     }
+    for (const [id, notes] of notesByPlayer) out.players[id].notes = notes.slice(0, MAX_NOTES);
 
     // ?name=<text>: the donate page knows only a typed name, so resolve it with
     // the same match() the donations use. Same data as above, nothing new.
