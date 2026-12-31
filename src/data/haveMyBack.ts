@@ -15,7 +15,7 @@ export const HMB_EVENT_TAG = 'have-my-back-2026-27'
 export const HMB_PATH = '/have-my-back'
 // The player records do not hold this, so it comes from the team (2026-12-19).
 // Add a new girl's first name here when the roster changes.
-const HMB_GIRLS = ['Leina', 'Mikayla', 'Laurel', 'Autumn']
+const HMB_GIRLS = ['Leina', 'Mikayla', 'Laurel', 'Autumn', 'Aria']
 export const hmbHimHer = (firstName: string) => (HMB_GIRLS.includes(firstName.trim()) ? 'her' : 'him')
 
 /** The campaign in one line, shown with the buttons on cards and pages. */
